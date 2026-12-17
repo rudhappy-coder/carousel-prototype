@@ -82,6 +82,15 @@ app/mac/autostart-off.sh   # выключить автозапуск
 cd ~/carousel-prototype && git checkout -- app/package-lock.json && git pull && cd app && npm ci && ./mac/autostart-on.sh
 ```
 
+**Постоянный адрес без своего домена — Tailscale Funnel:** установите приложение Tailscale (tailscale.com/download/mac), войдите, затем:
+
+```bash
+/Applications/Tailscale.app/Contents/MacOS/Tailscale funnel --bg 3000   # при первом запуске покажет ссылку, чтобы включить Funnel
+app/mac/autostart-on.sh --no-cloudflare                               # выключить временный туннель
+```
+
+Адрес вида `https://имя-mac.имя-сети.ts.net` не меняется; Funnel поднимается сам при запуске Tailscale. Со своим доменом на Cloudflare можно вместо этого настроить постоянный туннель Cloudflare.
+
 Логи лежат в `~/Library/Logs/karuseli.log` и `~/Library/Logs/karuseli-tunnel.log`. Чтобы сервис работал без входа в систему после перезагрузки, включите автоматический вход: Системные настройки → Пользователи и группы. Чтобы Mac не засыпал, держите его на зарядке: `caffeinate` не даёт ему уснуть, пока работает сервис.
 
 ## Локально и в демо-режиме

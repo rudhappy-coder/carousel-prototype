@@ -1,6 +1,8 @@
 #!/bin/bash
 # Включает автозапуск «Каруселей» (и HTTPS-туннеля, если установлен cloudflared) при входе в macOS.
 set -e
+# --no-cloudflare: не запускать временный туннель trycloudflare (например, если адрес даёт Tailscale Funnel)
+NOCF=0; [ "$1" = "--no-cloudflare" ] && NOCF=1
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 NODE="$(command -v node || true)"
 CF="$(command -v cloudflared || true)"
@@ -53,7 +55,13 @@ if [ -n "$LEFT" ]; then echo "Порт 3000 занят другой копией
 write_agent kz.karuseli.app "$LOGS/karuseli.log" /usr/bin/caffeinate -s "$NODE" --env-file=.env server.js
 echo "✓ Сервис запущен и будет стартовать при входе в macOS. Лог: $LOGS/karuseli.log"
 
-if [ -n "$CF" ]; then
+TS="/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+if [ "$NOCF" = "1" ]; then
+  launchctl bootout "gui/$UIDN/kz.karuseli.tunnel" 2>/dev/null || true
+  rm -f "$LA/kz.karuseli.tunnel.plist"
+  echo "Временный туннель Cloudflare выключен."
+  if [ -x "$TS" ]; then U="$("$TS" funnel status 2>/dev/null | grep -o 'https://[a-zA-Z0-9.-]*\.ts\.net' | head -1)"; [ -n "$U" ] && echo "✓ Постоянный адрес: $U/?k=ВАШ_ACCESS_TOKEN"; fi
+elif [ -n "$CF" ]; then
   : > "$LOGS/karuseli-tunnel.log"
   write_agent kz.karuseli.tunnel "$LOGS/karuseli-tunnel.log" "$CF" tunnel --no-autoupdate --url http://localhost:3000
   echo "Жду адрес туннеля…"
