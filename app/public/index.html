@@ -22,7 +22,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,label:focus-with
 </head>
 <body>
 <style>
-#stage{height:100dvh;display:flex;justify-content:center;align-items:center}
+#stage{height:var(--vvh,100dvh);display:flex;justify-content:center;align-items:center}
 #phone{position:relative;width:100%;height:100%;overflow:hidden}
 @media (min-width:600px){#phone{width:390px;height:min(844px,calc(100dvh - 40px));border-radius:44px;border:10px solid #0d0d0f;box-shadow:0 30px 80px rgba(0,0,0,.35)}}
 #app{--bg:#F3F2EF;--card:#fff;--ink:#16151A;--sec:#5E5C64;--line:#E4E2DD;--acc:#C8440F;--ok:#1F7A4D;--mk:#F2C27B;position:absolute;inset:0;background:var(--bg);color:var(--ink);color-scheme:light;display:flex;flex-direction:column}

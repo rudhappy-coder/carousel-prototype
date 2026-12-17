@@ -50,6 +50,12 @@ function page(h, p) {
   return `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Карусели</title><body style="font:16px system-ui;display:flex;min-height:90vh;align-items:center;justify-content:center;text-align:center;background:#F3F2EF;color:#16151A"><div><h1 style="font-size:22px">${h}</h1><p style="color:#5E5C64">${p}</p></div>`;
 }
 app.get('/health', (req, res) => res.json({ ok: true, mock: MOCK }));
+// журнал запросов к API: метод, путь, статус, время, текст ошибки — для диагностики
+app.use('/api', (req, res, next) => {
+  const t = Date.now();
+  res.on('finish', () => console.log(`${new Date().toISOString()} ${req.method} ${req.baseUrl}${req.path} ${res.statusCode} ${Date.now() - t}ms${res.locals.err ? ' — ' + res.locals.err : ''}`));
+  next();
+});
 
 /* ---------- статика ---------- */
 const NM = path.resolve('node_modules');
@@ -296,12 +302,16 @@ app.get('/api/usage', (req, res) => {
 app.use('/api', (req, res) => res.status(404).json({ error: 'Нет такого адреса' }));
 app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'Файл больше 12 МБ' : 'До 20 скриншотов за раз' });
+  res.locals.err = err.message;
   if (err.user) return res.status(err.status || 400).json({ error: err.message });
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Слишком большой запрос' });
   console.error(err);
   res.status(500).json({ error: 'Что-то пошло не так на сервере. Попробуйте ещё раз' });
 });
 
+process.on('unhandledRejection', e => console.error('unhandledRejection', e));
+process.on('uncaughtException', e => console.error('uncaughtException', e));
+console.log('Ключи:', 'ScrapeCreators', process.env.SCRAPECREATORS_API_KEY ? 'есть' : 'НЕТ', '· Claude', process.env.ANTHROPIC_API_KEY ? 'есть' : 'НЕТ', '· модель', process.env.CLAUDE_MODEL || 'claude-sonnet-5-5');
 const server = app.listen(PORT, () => console.log(`Карусели: http://localhost:${PORT}/?k=<ACCESS_TOKEN>${MOCK ? '  (демо-режим MOCK=1)' : ''}`));
 const stop = async () => { flush(); await closeRenderer(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };
 process.on('SIGTERM', stop); process.on('SIGINT', stop);

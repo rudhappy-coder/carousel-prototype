@@ -22,8 +22,10 @@ async function ask({ what, system, content, tool, maxTokens = 4000 }) {
       messages: [{ role: 'user', content }]
     });
   } catch (e) {
-    console.error('Claude API error', what, e?.status, e?.message);
+    console.error('Claude API error', what, MODEL(), e?.status, e?.message);
     if (e?.status === 401) throw new UserError('Claude API отклонил ключ — проверьте ANTHROPIC_API_KEY', 502);
+    if (e?.status === 404) throw new UserError(`Claude API не знает модель «${MODEL()}» — проверьте CLAUDE_MODEL в .env`, 502);
+    if (e?.status === 400 && /credit|balance/i.test(e?.message || '')) throw new UserError('На счёте Claude API закончились деньги — пополните баланс в console.anthropic.com', 502);
     if (e?.status === 429 || e?.status === 529) throw new UserError('ИИ сейчас перегружен. Попробуйте через минуту', 503);
     throw new UserError('ИИ не ответил. Попробуйте ещё раз', 502);
   }

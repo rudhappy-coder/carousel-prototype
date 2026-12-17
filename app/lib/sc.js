@@ -15,12 +15,14 @@ async function call(pathname, params) {
   let res;
   try {
     res = await fetch(url, { headers: { 'x-api-key': key }, signal: AbortSignal.timeout(60000) });
-  } catch {
+  } catch (e) {
+    console.error('ScrapeCreators: нет ответа', pathname, e?.cause?.code || e?.message);
     throw new UserError('Парсер Instagram не ответил. Попробуйте ещё раз через минуту', 502);
   }
   logUsage({ kind: 'parser', what: pathname, units: 1 });
   const text = await res.text();
   let json; try { json = JSON.parse(text); } catch { json = null; }
+  if (!res.ok || !json || json.success === false) console.error('ScrapeCreators', pathname, res.status, text.slice(0, 300));
   if (res.status === 401 || res.status === 403) throw new UserError('Парсер Instagram отклонил ключ — проверьте SCRAPECREATORS_API_KEY', 502);
   if (res.status === 402) throw new UserError('На счёте ScrapeCreators закончились кредиты', 502);
   if (res.status === 404) throw new UserError('Пост или аккаунт не найден. Он закрытый или ссылка неверная', 404);

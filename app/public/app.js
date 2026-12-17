@@ -15,7 +15,7 @@ async function api(path,opt={}){
  try{r=await fetch(path,opt)}catch{throw new Error('Нет связи с сервером. Проверьте интернет')}
  if(r.status===401){location.reload();throw new Error('Нужно войти заново')}
  const j=await r.json().catch(()=>null);
- if(!r.ok)throw new Error(j?.error||'Ошибка сервера ('+r.status+')');
+ if(!r.ok)throw new Error(j?.error||(r.status>=502&&r.status<=504?'Сервис на Mac не ответил ('+r.status+'). Проверьте, что Mac не спит, и попробуйте ещё раз':'Ошибка сервера ('+r.status+')'));
  return j;
 }
 const post=(p,b,m='POST')=>api(p,{method:m,headers:{'content-type':'application/json'},body:JSON.stringify(b||{})});
@@ -506,6 +506,11 @@ function parsRender(){
 $('prf').onclick=async()=>{const b=$('prf');b.disabled=true;b.style.opacity=.4;toast('Собираю новые посты…');try{Object.assign(PS,await post('/api/tracked/refresh'));parsRender();toast('Лента обновлена')}catch(e){toast(e.message)}b.disabled=false;b.style.opacity=1};
 
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeS()});
+/* iPhone: при открытии клавиатуры приложение ужимается до видимой области, а не прыгает */
+if(window.visualViewport){
+ let raf=0;const fit=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{document.documentElement.style.setProperty('--vvh',Math.round(visualViewport.height)+'px');if(window.scrollY)window.scrollTo(0,0)})};
+ visualViewport.addEventListener('resize',fit);visualViewport.addEventListener('scroll',fit);fit();
+}
 
 /* ---------- старт ---------- */
 restoreState();setMk(mk);
