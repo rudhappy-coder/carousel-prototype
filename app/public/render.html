@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>render</title>
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/slides.css">
+<style>html,body{margin:0;background:#fff}#host{width:305px;zoom:1.18032787}#host .sl{border-radius:0;box-shadow:none}</style>
+</head>
+<body>
+<div id="host"></div>
+<script src="/slides.js"></script>
+<script>
+// Сервер вызывает show(...) для каждого слайда и снимает скриншот #host .sl
+window.show=async(s,i,t,o)=>{
+ const host=document.getElementById('host');
+ host.innerHTML=Slides.html(s,i,t,Object.assign({},o,{exp:true}));
+ const sl=host.firstElementChild;if(o.mk)sl.style.setProperty('--mk',o.mk);
+ await document.fonts.ready;
+ await Promise.all([...host.querySelectorAll('img')].map(im=>im.complete?0:new Promise(r=>{im.onload=im.onerror=r})));
+ await document.fonts.ready;
+ return true;
+};
+</script>
+</body>
+</html>
