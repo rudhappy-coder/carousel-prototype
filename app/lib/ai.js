@@ -14,25 +14,34 @@ function ai() {
 }
 
 async function ask({ what, system, content, tool, maxTokens = 4000 }) {
-  let r;
-  try {
-    r = await ai().messages.create({
-      model: MODEL(), max_tokens: maxTokens, system,
-      tools: [tool], tool_choice: { type: 'tool', name: tool.name },
-      messages: [{ role: 'user', content }]
-    });
-  } catch (e) {
-    console.error('Claude API error', what, MODEL(), e?.status, e?.message);
-    if (e?.status === 401) throw new UserError('Claude API отклонил ключ — проверьте ANTHROPIC_API_KEY', 502);
-    if (e?.status === 404) throw new UserError(`Claude API не знает модель «${MODEL()}» — проверьте CLAUDE_MODEL в .env`, 502);
-    if (e?.status === 400 && /credit|balance/i.test(e?.message || '')) throw new UserError('На счёте Claude API закончились деньги — пополните баланс в console.anthropic.com', 502);
-    if (e?.status === 429 || e?.status === 529) throw new UserError('ИИ сейчас перегружен. Попробуйте через минуту', 503);
-    throw new UserError('ИИ не ответил. Попробуйте ещё раз', 502);
+  // Модель отвечает вызовом инструмента (это даёт JSON по схеме). Принудительный tool_choice
+  // поддерживают не все модели, поэтому просим об этом в инструкции и при необходимости повторяем.
+  const sys = `${system}\n\nОтвечай только вызовом инструмента «${tool.name}» с заполненными полями, без текста вне него.`;
+  let messages = [{ role: 'user', content }];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let r;
+    try {
+      r = await ai().messages.create({ model: MODEL(), max_tokens: maxTokens, system: sys, tools: [tool], tool_choice: { type: 'auto' }, messages });
+    } catch (e) {
+      console.error('Claude API error', what, MODEL(), e?.status, e?.message);
+      if (e?.status === 401) throw new UserError('Claude API отклонил ключ — проверьте ANTHROPIC_API_KEY', 502);
+      if (e?.status === 404) throw new UserError(`Claude API не знает модель «${MODEL()}» — проверьте CLAUDE_MODEL в .env`, 502);
+      if (e?.status === 400 && /credit|balance/i.test(e?.message || '')) throw new UserError('На счёте Claude API закончились деньги — пополните баланс в console.anthropic.com', 502);
+      if (e?.status === 429 || e?.status === 529) throw new UserError('ИИ сейчас перегружен. Попробуйте через минуту', 503);
+      throw new UserError('ИИ не ответил. Попробуйте ещё раз', 502);
+    }
+    logUsage({ kind: 'ai', what, inTok: r.usage?.input_tokens || 0, outTok: r.usage?.output_tokens || 0, model: MODEL() });
+    const block = r.content.find(b => b.type === 'tool_use' && b.name === tool.name);
+    if (block) return block.input;
+    // запасной путь: модель прислала JSON текстом
+    const text = r.content.filter(b => b.type === 'text').map(b => b.text).join('\n');
+    const m = text.match(/\{[\s\S]*\}/);
+    if (m) { try { return JSON.parse(m[0]); } catch { /* повторим */ } }
+    console.error('Claude: нет вызова инструмента', what, r.stop_reason, text.slice(0, 200));
+    messages = [...messages, { role: 'assistant', content: r.content.length ? r.content : [{ type: 'text', text: '…' }] },
+      { role: 'user', content: `Нужен ответ вызовом инструмента «${tool.name}». Вызови его сейчас.` }];
   }
-  logUsage({ kind: 'ai', what, inTok: r.usage?.input_tokens || 0, outTok: r.usage?.output_tokens || 0, model: MODEL() });
-  const block = r.content.find(b => b.type === 'tool_use');
-  if (!block) throw new UserError('ИИ вернул пустой ответ. Попробуйте ещё раз', 502);
-  return block.input;
+  throw new UserError('ИИ вернул ответ не в том формате. Попробуйте ещё раз', 502);
 }
 
 /* ---------- картинки для vision ---------- */
