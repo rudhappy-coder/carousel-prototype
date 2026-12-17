@@ -72,5 +72,7 @@ export const photos = {
     await wait(300);
     return Array.from({ length: 6 }, (_, i) => ({ url: `/demo-photo.svg?${encodeURIComponent(q)}&${i}`, thumb: `/demo-photo.svg?${i}`, author: 'Demo ' + (i + 1), link: 'https://www.pexels.com', alt: q }));
   },
+  async saveStock(url) { return { url }; },
+  stockProvider: () => 'Pixabay',
   async generateImage() { await wait(800); return { url: '/demo-photo.svg?ai=' + Date.now() }; }
 };

@@ -73,7 +73,7 @@ app.use(express.static(path.resolve('public'), { index: 'index.html' }));
 app.use(express.json({ limit: '2mb' }));
 
 /* Картинки Instagram через свой сервер: CDN не отдаёт их в чужой браузер и в рендер */
-const IMG_HOSTS = /(^|\.)(cdninstagram\.com|fbcdn\.net|pexels\.com)$/i;
+const IMG_HOSTS = /(^|\.)(cdninstagram\.com|fbcdn\.net|pexels\.com|pixabay\.com)$/i;
 app.get('/api/img', ah(async (req, res) => {
   let u; try { u = new URL(String(req.query.u)); } catch { return res.sendStatus(400); }
   if (u.protocol !== 'https:' || !IMG_HOSTS.test(u.hostname)) return res.sendStatus(400);
@@ -218,12 +218,14 @@ app.post('/api/photos/plan', ah(async (req, res) => {
 }));
 app.post('/api/photos/stock', ah(async (req, res) => {
   const list = await photos.stockSearch(req.body?.q, ORI.includes(req.body?.o) ? req.body.o : 'landscape');
-  res.json({ photos: list.map(p => ({ ...p, url: MOCK ? p.url : px(p.url), thumb: MOCK ? p.thumb : px(p.thumb) })) });
+  // url — оригинал (для сохранения), thumb — превью через свой сервер
+  res.json({ provider: photos.stockProvider(), photos: list.map(p => ({ ...p, thumb: MOCK ? p.thumb : px(p.thumb) })) });
 }));
+app.post('/api/photos/save', ah(async (req, res) => res.json(await photos.saveStock(String(req.body?.url || ''), MEDIA_DIR))));
 app.post('/api/photos/gen', ah(async (req, res) => {
   res.json(await photos.generateImage({ prompt: req.body?.prompt, orientation: ORI.includes(req.body?.o) ? req.body.o : 'landscape', bw: !!req.body?.bw, mediaDir: MEDIA_DIR }));
 }));
-app.get('/api/photos/status', (req, res) => res.json({ stock: MOCK || !!process.env.PEXELS_API_KEY, ai: MOCK || !!process.env.OPENAI_API_KEY }));
+app.get('/api/photos/status', (req, res) => res.json({ stock: !!photos.stockProvider(), provider: photos.stockProvider(), ai: MOCK || !!process.env.OPENAI_API_KEY }));
 
 /* ---------- 5. Экспорт PNG ---------- */
 app.post('/api/export', ah(async (req, res) => {
@@ -331,7 +333,7 @@ app.use((err, req, res, next) => {
 
 process.on('unhandledRejection', e => console.error('unhandledRejection', e));
 process.on('uncaughtException', e => console.error('uncaughtException', e));
-console.log('Ключи:', 'ScrapeCreators', process.env.SCRAPECREATORS_API_KEY ? 'есть' : 'НЕТ', '· Claude', process.env.ANTHROPIC_API_KEY ? 'есть' : 'НЕТ', '· Pexels', process.env.PEXELS_API_KEY ? 'есть' : 'нет', '· OpenAI', process.env.OPENAI_API_KEY ? 'есть' : 'нет', '· модель', process.env.CLAUDE_MODEL || 'claude-sonnet-5-5');
+console.log('Ключи:', 'ScrapeCreators', process.env.SCRAPECREATORS_API_KEY ? 'есть' : 'НЕТ', '· Claude', process.env.ANTHROPIC_API_KEY ? 'есть' : 'НЕТ', '· Сток', realPhotos.stockProvider() || 'нет', '· OpenAI', process.env.OPENAI_API_KEY ? 'есть' : 'нет', '· модель', process.env.CLAUDE_MODEL || 'claude-sonnet-5-5');
 const server = app.listen(PORT, () => console.log(`Карусели: http://localhost:${PORT}/?k=<ACCESS_TOKEN>${MOCK ? '  (демо-режим MOCK=1)' : ''}`));
 const stop = async () => { flush(); await closeRenderer(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };
 process.on('SIGTERM', stop); process.on('SIGINT', stop);
