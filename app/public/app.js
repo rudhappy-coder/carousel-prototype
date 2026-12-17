@@ -44,7 +44,7 @@ const DRAFT=[
  {k:'accent',l:'quote',a:'Ключевая цитата',b:'поста',c:''}];
 let P={src:null,meaning:'',caption:'',author:'',url:'',thumbs:[],via:'',count:0,tplId:'retro',textMode:'rew',tone:'Экспертный',n:7,series:'',cap:'',media:'stock'};
 let PH={stock:false,ai:false,provider:'Pixabay'};
-let TG={configured:false,bot:null,connected:false,name:''};
+let TG={configured:false,bot:null,target:null};
 let S=[],cur=0,mk='#F2C27B',scr='ref',refState='start',published=false;
 let PR={st:'empty',nick:'',topic:'',cards:null,adds:[],tips:[]};
 const tplOf=id=>T.find(t=>(t.id||t.th)===id)||T[0];
@@ -114,16 +114,6 @@ function avaIn(x=PR){const p=picOf(x);return p?`<img src="${esc(p)}" alt="">`:x.
 function avaBg(x=PR){return picOf(x)||!x.nick?'#E7E5E0':col(x.nick)}
 let pending=null;let topicT=null;
 const TGI='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l8-6"/></svg>';
-function tgCard(){
- const body=!TG.configured?`<p class="em">Чтобы карусели приходили в Telegram, создайте бота у @BotFather и впишите его токен в .env строкой TELEGRAM_BOT_TOKEN=…, затем перезапустите сервис.</p>`
-  :TG.connected?`<p>Подключён${TG.name?': '+esc(TG.name):''}. Карусели приходят от @${esc(TG.bot||'бота')}.</p><button class="lnk" id="tgOff" style="color:var(--sec);padding:0">Отключить</button>`
-  :`<p>1. Откройте <a href="https://t.me/${esc(TG.bot||'')}" target="_blank" rel="noopener">@${esc(TG.bot||'бота')}</a> и нажмите «Start».<br>2. Вернитесь сюда и нажмите «Подключить».</p><button class="btn dk" id="tgOn" style="height:46px">Подключить Telegram</button>`;
- return `<div class="sec">Telegram</div><div class="pc"><div class="hd"><div><h4>Карусели в Telegram</h4><small>Готовые слайды приходят вам в чат</small></div><span class="ic2">${TGI}</span></div>${body}</div>`;
-}
-function tgBind(){
- $('tgOn')&&($('tgOn').onclick=async()=>{const b=$('tgOn');b.disabled=true;b.textContent='Подключаю…';try{TG=await post('/api/telegram/connect');toast('Telegram подключён — проверьте сообщение от бота')}catch(e){toast(e.message)}if(scr==='prof')profRender();if(scr==='pub')pubRender()});
- $('tgOff')&&($('tgOff').onclick=async()=>{try{await api('/api/telegram',{method:'DELETE'});TG.connected=false;TG.name='';profRender();toast('Telegram отключён')}catch(e){toast(e.message)}});
-}
 function profRender(){
  const done=PR.st==='done';
  let h=`<div class="pf"><label class="ava" aria-label="Загрузить фото профиля"><span class="in" style="background:${avaBg()}">${avaIn()}</span><span class="pl">${PIC.plus}</span><input type="file" accept="image/*" id="avin" style="position:absolute;opacity:0;width:1px;height:1px"></label>
@@ -131,7 +121,7 @@ function profRender(){
  <div class="sec">Блог</div>
  <div class="grp"><button id="nkb" class="${PR.nick?'':'ph0'}">${PR.nick?esc('@'+PR.nick):'Ник или Instagram'}</button><input id="tpc" placeholder="#Тема блога" value="${esc(PR.topic||'')}" aria-label="Тема блога"></div>`;
  if(!done){
-  h+=`<div class="tell"><h3>Расскажите о себе</h3><p>Проанализируйте свой блог, чтобы ИИ писал тексты под вас и вашу ЦА.</p><button class="btn" id="anb">${IC.spark}Провести анализ блога</button></div>`+tgCard();
+  h+=`<div class="tell"><h3>Расскажите о себе</h3><p>Проанализируйте свой блог, чтобы ИИ писал тексты под вас и вашу ЦА.</p><button class="btn" id="anb">${IC.spark}Провести анализ блога</button></div>`
  }else{
   const C=PR.cards||{};
   const card=(k,t,s,ic)=>`<div class="pc"><div class="hd"><div><h4>${t}</h4><small>${s}</small></div><span class="ic2">${PIC[ic]}</span></div>${C[k]?`<p>${esc(C[k])}</p>`:`<p class="em">Пока пусто — добавьте ниже.</p>`}</div>`;
@@ -145,12 +135,11 @@ function profRender(){
   ${(PR.adds||[]).length?`<div class="sec">Что добавить</div><div class="adds">${PR.adds.map(a=>`<button data-ad="${a}">${a==='me'?'Кто я':'Детали'}</button>`).join('')}</div>`:''}
   ${(PR.tips||[]).length?`<div class="sec">Что можно улучшить</div><div class="tips">${PR.tips.map(t=>`<p>${esc(t)}</p>`).join('')}</div>`:''}
   <div class="more"><textarea id="mtx" placeholder="Дополнить: «Кто я: …» или «Детали: …»" aria-label="Дополнить профиль"></textarea><div class="bt"><button class="lnk" id="msv" style="padding:0 4px">Сохранить</button><button class="mic" id="mic" aria-label="Надиктовать"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div></div>
-  ${tgCard()}
   <button class="wipe" id="rean">${IC.spark.replace('#fff','currentColor')}Проанализировать заново</button>
   <button class="wipe${PR.wipe?' warn':''}" id="wpb"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>${PR.wipe?'Нажмите ещё раз, чтобы стереть':'Стереть данные'}</button>
   <p class="hint" id="usg" style="text-align:center"></p>`;
  }
- $('prb').innerHTML=h;tgBind();
+ $('prb').innerHTML=h;
  $('avin').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const u=await upPhoto(f);PR.img=u;if(PR.st==='done')await post('/api/profile',{img:u},'PUT');profRender()}catch(er){toast(er.message)}};
  $('nkb').onclick=()=>nickSheet();
  $('tpc').oninput=e=>{PR.topic=e.target.value;clearTimeout(topicT);if(PR.st==='done')topicT=setTimeout(()=>post('/api/profile',{topic:PR.topic},'PUT').catch(()=>{}),800)};
@@ -493,6 +482,18 @@ const isTouch=matchMedia('(pointer:coarse)').matches;
 const b64file=f=>{const bin=atob(f.data),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new File([u],f.name,{type:'image/png'})};
 function payload(only){const t=th();return {slides:S.map(s=>({k:s.k,l:s.l,a:s.a,b:s.b,c:s.c,img:s.img||null,img2:s.img2||null})),tpl:t.th==='cus'?{th:'cus',v:t.v}:{th:t.th},series:P.series,nick:PR.nick,mk,only,caption:$('cap')?.value||P.cap}}
 function saveBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+function tgBindSend(){
+ const b=$('tgSend');if(!b)return;
+ b.onclick=async()=>{
+  if(!TG.configured){toast('Telegram не настроен: добавьте TELEGRAM_BOT_TOKEN в .env на Mac и перезапустите сервис');return}
+  const t0=b.innerHTML;b.disabled=true;b.innerHTML='<span class="spin" style="border-top-color:#fff"></span>Рисую и отправляю…';
+  try{const r=await post('/api/telegram/send',{...payload(),asFiles:!!P.tgFiles,title:(S[0]?(S[0].a+' '+S[0].b).trim():'')});
+   if(!TG.target)api('/api/telegram').then(x=>{TG=x;if(scr==='pub')pubRender()}).catch(()=>{});
+   published=true;tabs();persist();toast(r.sent+' слайдов отправлено'+(r.to?' в «'+r.to+'»':' в Telegram'))}
+  catch(e){toast(e.message)}
+  if($('tgSend')){b.disabled=false;b.innerHTML=t0}
+ };
+}
 function pubRender(){
  if(!S.length){
   $('pb').innerHTML=`<div class="empty"><b>Карусель ещё не собрана</b><span>Заберите текст поста и соберите слайды на шаге 2.</span></div>`;
@@ -505,23 +506,18 @@ function pubRender(){
  ${noPh?`<div class="banner">На ${noPh} ${noPh===1?'слайде':'слайдах'} нет фото — они сохранятся текстовыми. Фото добавляются в монтаже кнопкой «Фото».</div>`:''}
  <label class="fld">Подпись к посту<textarea id="cap" rows="6">${esc(P.cap||'')}</textarea></label>
  ${credits().length?`<p class="hint">Фото: ${esc(PH.provider)} · ${credits().map(esc).join(', ')}</p>`:''}
- <div class="card"><span class="lbl">Telegram</span>${TG.connected?`<div class="seg" id="tgm"><button data-v="0" class="${P.tgFiles?'':'on'}">Как фото</button><button data-v="1" class="${P.tgFiles?'on':''}">Как файлы</button></div><p class="hint" style="margin:0">${P.tgFiles?'Оригинальные PNG 1080×1350 без сжатия.':'Удобно сохранить в галерею; Telegram немного сжимает фото.'}</p><div style="display:none"></div><button class="btn dk" id="tgSend" style="height:48px">${TGI.replace('currentColor','#fff')}Отправить в Telegram</button>`
-  :TG.configured?`<p class="hint" style="font-size:13px">Подключите Telegram в профиле — и слайды будут приходить вам в чат.</p><button class="btn gr" style="background:var(--bg);height:46px" onclick="go('prof')">Подключить в профиле</button>`
-  :`<p class="hint" style="font-size:13px">Чтобы отправлять в Telegram, добавьте токен бота в .env (TELEGRAM_BOT_TOKEN).</p>`}</div>
+ ${TG.configured?`<div class="card"><div class="fr"><span class="lbl">Telegram</span><small>${TG.target?esc((TG.target.type==='group'?'группа «':'чат «')+TG.target.title+'»'):'группа определится при отправке'}</small></div><div class="seg" id="tgm"><button data-v="0" class="${P.tgFiles?'':'on'}">Как фото</button><button data-v="1" class="${P.tgFiles?'on':''}">Как файлы</button></div><p class="hint" style="margin:0">${P.tgFiles?'Оригинальные PNG 1080×1350 без сжатия.':'Альбом, удобно сохранить в галерею; Telegram немного сжимает фото.'}</p></div>`:''}
  <p class="hint">Публикация в Instagram — в следующей версии. Сейчас: сохраните или отправьте слайды и опубликуйте из приложения Instagram.</p>`;
  $('tgm')&&($('tgm').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;P.tgFiles=b.dataset.v==='1';persist();pubRender()});
- $('tgSend')&&($('tgSend').onclick=async()=>{const b=$('tgSend'),t0=b.innerHTML;b.disabled=true;b.innerHTML='<span class="spin" style="border-top-color:#fff"></span>Рисую и отправляю…';
-  try{const r=await post('/api/telegram/send',{...payload(),asFiles:!!P.tgFiles});published=true;tabs();persist();toast(r.sent+' слайдов отправлено в Telegram')}catch(e){toast(e.message)}
-  if($('tgSend')){b.disabled=false;b.innerHTML=t0}});
  Slides.fitAll($('pb'));
  $('cap').oninput=e=>{P.cap=e.target.value;persist()};
  if(ready){
-  $('pf').innerHTML=`<button class="btn" id="shr">Сохранить в Фото · ${ready.length}</button><button class="btn gr" id="rst">Готовить заново</button>`;
+  $('pf').innerHTML=`<button class="btn" id="shr">Сохранить в Фото · ${ready.length}</button><button class="btn dk" id="tgSend">${TGI.replace('currentColor','#fff')}Отправить в Telegram</button><button class="btn gr" id="rst">Готовить заново</button>`;tgBindSend();
   $('shr').onclick=async()=>{try{await navigator.share({files:ready});published=true;tabs();persist()}catch(e){if(e.name!=='AbortError')toast('Не удалось открыть «Поделиться»')}};
   $('rst').onclick=()=>{ready=null;pubRender()};
   return;
  }
- $('pf').innerHTML=`<button class="btn" id="go3">Сохранить все слайды</button><button class="btn gr" id="go4">Сохранить активный слайд (${cur+1})</button><button class="lnk" id="cpy" style="align-self:center">Скопировать подпись</button>`;
+ $('pf').innerHTML=`<button class="btn" id="go3">Сохранить все слайды</button><button class="btn gr" id="go4">Сохранить активный слайд (${cur+1})</button><button class="btn dk" id="tgSend">${TGI.replace('currentColor','#fff')}Отправить в Telegram</button><button class="lnk" id="cpy" style="align-self:center">Скопировать подпись</button>`;tgBindSend();
  $('cpy').onclick=()=>{navigator.clipboard?.writeText($('cap').value).then(()=>toast('Подпись скопирована'),()=>toast('Не удалось скопировать'))};
  const run=async(only,btn)=>{
   const b=$(btn),t0=b.innerHTML;b.disabled=true;b.innerHTML='<span class="spin" style="border-top-color:#fff"></span>Рисую слайды…';

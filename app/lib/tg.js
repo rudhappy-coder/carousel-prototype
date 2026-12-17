@@ -20,12 +20,16 @@ async function call(method, body) {
     throw new UserError('Telegram не ответил. Проверьте интернет на Mac и попробуйте ещё раз', 502);
   }
   const j = await r.json().catch(() => null);
+  if (!j?.ok && j?.parameters?.migrate_to_chat_id) {
+    const e = new UserError('Группа стала супергруппой', 400); e.migrateTo = j.parameters.migrate_to_chat_id; throw e;
+  }
   if (!j?.ok) {
     const d = j?.description || 'HTTP ' + r.status;
     console.error('Telegram', method, r.status, d);
     if (r.status === 401 || r.status === 404) throw new UserError('Telegram не принял токен бота — проверьте TELEGRAM_BOT_TOKEN', 502);
     if (r.status === 409) throw new UserError('У этого бота уже работает другая программа (webhook). Создайте отдельного бота для «Каруселей»', 502);
-    if (r.status === 403) throw new UserError('Бот не может написать вам — откройте бота и нажмите «Start» (или разблокируйте его)', 400);
+    if (r.status === 403) throw new UserError('Бот не может писать в этот чат — добавьте бота в группу (или нажмите «Start» в боте)', 400);
+    if (r.status === 400 && /chat not found/i.test(d)) throw new UserError('Telegram не нашёл группу — проверьте TELEGRAM_CHAT_ID и что бот добавлен в группу', 400);
     if (r.status === 429) throw new UserError('Telegram просит подождать — попробуйте через минуту', 503);
     throw new UserError('Telegram: ' + d, 502);
   }
@@ -35,16 +39,25 @@ async function call(method, body) {
 let me = null;
 export async function bot() { me ||= await call('getMe'); return me; }
 
-/** Находит чат, где владелец нажал «Start», и запоминает его */
-export async function connect() {
-  const b = await bot();
-  const ups = await call('getUpdates', { limit: 100, allowed_updates: ['message'] });
-  const msg = [...ups].reverse().map(u => u.message).find(m => m?.chat?.type === 'private' && /^\/start\b/.test(m.text || ''));
-  if (!msg) throw new UserError(`Откройте бота @${b.username}, нажмите «Start» и затем снова «Подключить»`, 400);
-  const last = ups[ups.length - 1]?.update_id;
-  if (last != null) await call('getUpdates', { offset: last + 1, limit: 1 }).catch(() => {}); // помечаем прочитанными
-  await call('sendMessage', { chat_id: msg.chat.id, text: 'Готово! Сюда будут приходить ваши карусели.' });
-  return { chatId: msg.chat.id, name: [msg.chat.first_name, msg.chat.last_name].filter(Boolean).join(' ') || msg.chat.username || '', bot: b.username, connected: Date.now() };
+/** Куда отправлять: TELEGRAM_CHAT_ID из .env, иначе найденная группа (куда добавили бота), иначе личка после «Start» */
+export async function findTarget() {
+  const ups = await call('getUpdates', { limit: 100, allowed_updates: ['message', 'my_chat_member'] });
+  let found = null;
+  for (const u of ups) {
+    const mc = u.my_chat_member;
+    if (mc && ['group', 'supergroup'].includes(mc.chat.type)) {
+      found = ['member', 'administrator'].includes(mc.new_chat_member?.status) ? { chatId: mc.chat.id, title: mc.chat.title, type: 'group' } : (found?.chatId === mc.chat.id ? null : found);
+    }
+    const m = u.message;
+    if (m?.migrate_to_chat_id && found?.chatId === m.chat.id) found = { ...found, chatId: m.migrate_to_chat_id };
+    if (m && ['group', 'supergroup'].includes(m.chat.type) && !found) found = { chatId: m.chat.id, title: m.chat.title, type: 'group' };
+    if (m?.chat?.type === 'private' && /^\/start\b/.test(m.text || '') && !found) found = { chatId: m.chat.id, title: [m.chat.first_name, m.chat.last_name].filter(Boolean).join(' '), type: 'private' };
+  }
+  return found;
+}
+export async function chatInfo(chatId) {
+  const c = await call('getChat', { chat_id: chatId });
+  return { chatId: c.id, title: c.title || [c.first_name, c.last_name].filter(Boolean).join(' ') || c.username || String(c.id), type: c.type === 'private' ? 'private' : 'group' };
 }
 
 /** Делит слайды на альбомы: в альбоме 2–10 файлов, поровну, чтобы не было альбома из одного */
@@ -55,8 +68,9 @@ function chunks(n) {
 }
 
 /** pngs: [{name, buf}], asFiles: true — без сжатия (документами) */
-export async function sendCarousel({ chatId, pngs, asFiles, caption }) {
+export async function sendCarousel({ chatId, pngs, asFiles, caption, header }) {
   const type = asFiles ? 'document' : 'photo';
+  if (header) await call('sendMessage', { chat_id: chatId, text: header });
   let i = 0;
   for (const size of chunks(pngs.length)) {
     const part = pngs.slice(i, i + size); i += size;

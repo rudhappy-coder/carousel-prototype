@@ -264,24 +264,41 @@ app.post('/api/export', ah(async (req, res) => {
   res.json({ files: files.map(f => ({ name: f.name, data: f.buf.toString('base64') })) });
 }));
 
-/* ---------- Telegram ---------- */
+/* ---------- Telegram: бот и группа задаются в .env, в интерфейсе — только кнопка «Отправить» ---------- */
+async function tgTarget(detect) {
+  if (MOCK) return { chatId: 1, title: 'Карусели · тест', type: 'group' };
+  const envId = (process.env.TELEGRAM_CHAT_ID || '').trim();
+  if (envId) {
+    if (db.telegram?.chatId == envId && db.telegram?.title) return db.telegram;
+    try { db.telegram = await tg.chatInfo(envId); } catch (e) { if (detect) throw e; db.telegram = { chatId: envId, title: '', type: 'group' }; }
+    save(); return db.telegram;
+  }
+  if (db.telegram?.chatId) return db.telegram;
+  if (!detect) return null;
+  const t = await tg.findTarget();
+  if (!t) throw new UserError(`Добавьте бота @${(await tg.bot()).username} в группу (или укажите TELEGRAM_CHAT_ID в .env) и попробуйте снова`, 400);
+  db.telegram = t; save(); return t;
+}
 app.get('/api/telegram', ah(async (req, res) => {
   const ok = MOCK || tg.configured();
-  let botName = db.telegram?.bot || null;
-  if (ok && !botName && !MOCK) botName = (await tg.bot().catch(() => null))?.username || null;
-  res.json({ configured: ok, bot: MOCK ? 'karuseli_demo_bot' : botName, connected: !!db.telegram?.chatId, name: db.telegram?.name || '' });
+  if (!ok) return res.json({ configured: false });
+  const b = MOCK ? { username: 'karuseli_demo_bot' } : await tg.bot().catch(() => null);
+  const t = await tgTarget(false).catch(() => null);
+  res.json({ configured: true, bot: b?.username || null, target: t ? { title: t.title, type: t.type } : null });
 }));
-app.post('/api/telegram/connect', ah(async (req, res) => {
-  db.telegram = MOCK ? { chatId: 1, name: 'Демо', bot: 'karuseli_demo_bot', connected: Date.now() } : await tg.connect();
-  save(); res.json({ configured: true, bot: db.telegram.bot, connected: true, name: db.telegram.name });
+app.post('/api/telegram/send', ah(async (req, res) => {
+  if (!MOCK && !tg.configured()) throw new UserError('Не задан TELEGRAM_BOT_TOKEN — добавьте токен бота в .env');
+  const t = await tgTarget(true);
+  const files = await renderBody({ ...req.body, only: req.body.only ?? null });
+  const header = req.body.title ? `Новая карусель: ${String(req.body.title).slice(0, 200)}` : '';
+  if (!MOCK) {
+    const send = chatId => tg.sendCarousel({ chatId, pngs: files, asFiles: !!req.body.asFiles, caption: req.body.caption, header });
+    try { await send(t.chatId); }
+    catch (e) { if (!e.migrateTo) throw e; db.telegram = { ...t, chatId: e.migrateTo }; save(); await send(e.migrateTo); }
+  }
+  res.json({ ok: true, sent: files.length, to: t.title });
 }));
 app.delete('/api/telegram', (req, res) => { db.telegram = null; save(); res.json({ ok: true }); });
-app.post('/api/telegram/send', ah(async (req, res) => {
-  if (!db.telegram?.chatId) throw new UserError('Сначала подключите Telegram в профиле');
-  const files = await renderBody({ ...req.body, only: req.body.only ?? null });
-  if (!MOCK) await tg.sendCarousel({ chatId: db.telegram.chatId, pngs: files, asFiles: !!req.body.asFiles, caption: req.body.caption });
-  res.json({ ok: true, sent: files.length });
-}));
 
 /* ---------- 6. Парсер: отслеживание аккаунтов ---------- */
 function median(a) { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; }
@@ -360,7 +377,7 @@ app.use((err, req, res, next) => {
 
 process.on('unhandledRejection', e => console.error('unhandledRejection', e));
 process.on('uncaughtException', e => console.error('uncaughtException', e));
-console.log('Ключи:', 'ScrapeCreators', process.env.SCRAPECREATORS_API_KEY ? 'есть' : 'НЕТ', '· Claude', process.env.ANTHROPIC_API_KEY ? 'есть' : 'НЕТ', '· Сток', realPhotos.stockProvider() || 'нет', '· OpenAI', process.env.OPENAI_API_KEY ? 'есть' : 'нет', '· Telegram', tg.configured() ? 'есть' : 'нет', '· модель', process.env.CLAUDE_MODEL || 'claude-sonnet-5-5');
+console.log('Ключи:', 'ScrapeCreators', process.env.SCRAPECREATORS_API_KEY ? 'есть' : 'НЕТ', '· Claude', process.env.ANTHROPIC_API_KEY ? 'есть' : 'НЕТ', '· Сток', realPhotos.stockProvider() || 'нет', '· OpenAI', process.env.OPENAI_API_KEY ? 'есть' : 'нет', '· Telegram', tg.configured() ? 'бот есть' + (process.env.TELEGRAM_CHAT_ID ? ', группа задана' : ', группа — автопоиск') : 'нет', '· модель', process.env.CLAUDE_MODEL || 'claude-sonnet-5-5');
 const server = app.listen(PORT, () => console.log(`Карусели: http://localhost:${PORT}/?k=<ACCESS_TOKEN>${MOCK ? '  (демо-режим MOCK=1)' : ''}`));
 const stop = async () => { flush(); await closeRenderer(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };
 process.on('SIGTERM', stop); process.on('SIGINT', stop);
