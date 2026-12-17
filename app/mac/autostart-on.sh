@@ -61,6 +61,10 @@ if [ "$NOCF" = "1" ]; then
   rm -f "$LA/kz.karuseli.tunnel.plist"
   echo "Временный туннель Cloudflare выключен."
   if [ -x "$TS" ]; then U="$("$TS" funnel status 2>/dev/null | grep -o 'https://[a-zA-Z0-9.-]*\.ts\.net' | head -1)"; [ -n "$U" ] && echo "✓ Постоянный адрес: $U/?k=ВАШ_ACCESS_TOKEN"; fi
+elif [ -n "$CF" ] && [ -f "$HOME/.cloudflared/karuseli.yml" ]; then
+  # постоянный туннель на своём домене (настраивается app/mac/domain-tunnel.sh)
+  write_agent kz.karuseli.tunnel "$LOGS/karuseli-tunnel.log" "$CF" tunnel --no-autoupdate --config "$HOME/.cloudflared/karuseli.yml" run
+  echo "✓ Постоянный адрес: https://$(cat "$HOME/.cloudflared/karuseli-host" 2>/dev/null)/?k=ВАШ_ACCESS_TOKEN"
 elif [ -n "$CF" ]; then
   : > "$LOGS/karuseli-tunnel.log"
   write_agent kz.karuseli.tunnel "$LOGS/karuseli-tunnel.log" "$CF" tunnel --no-autoupdate --url http://localhost:3000

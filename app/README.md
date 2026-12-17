@@ -82,6 +82,12 @@ app/mac/autostart-off.sh   # выключить автозапуск
 cd ~/carousel-prototype && git checkout -- app/package-lock.json && git pull && cd app && npm ci && ./mac/autostart-on.sh
 ```
 
+**Постоянный адрес на своём домене — Cloudflare Tunnel:** добавьте домен в Cloudflare (бесплатный тариф), переключите у регистратора DNS-серверы на те, что выдаст Cloudflare, дождитесь статуса Active, затем:
+
+```bash
+app/mac/domain-tunnel.sh karuseli.ваш-домен.com   # вход в Cloudflare, создание туннеля, DNS-запись, автозапуск
+```
+
 **Постоянный адрес без своего домена — Tailscale Funnel:** установите приложение Tailscale (tailscale.com/download/mac), войдите, затем:
 
 ```bash
