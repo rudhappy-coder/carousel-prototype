@@ -60,14 +60,16 @@ export async function fetchImage(url) {
 /* ---------- общие куски промптов ---------- */
 const SLIDE_SCHEMA = {
   type: 'object', additionalProperties: false,
-  required: ['k', 'l', 'a', 'b', 'c', 'ph'],
+  required: ['k', 'l', 'a', 'b', 'c', 'ph', 'q', 'prompt'],
   properties: {
     k: { type: 'string', enum: ['cover', 'slide', 'accent', 'cta'], description: 'Тип: Обложка, Слайд, Акцент (одна сильная мысль/цитата), Призыв' },
     l: { type: 'string', enum: ['text', 'textL', 'photo', 'photoW', 'photoBg', 'two', 'quote', 'quoteL'], description: 'Раскладка. accent → quote/quoteL. Остальные → text/textL (без фото) или photo/photoW/photoBg/two (с фото)' },
     a: { type: 'string', description: 'Начало заголовка (обычный текст), 1–5 слов' },
     b: { type: 'string', description: 'Окончание заголовка — выделенная акцентом часть, 1–4 слова' },
     c: { type: 'string', description: 'Основной текст слайда, до ~220 знаков; пусто для акцента. Можно *курсив* и _подчёркивание_' },
-    ph: { type: 'string', description: 'Что за фото тут уместно (короткая подсказка), или пусто, если раскладка без фото' }
+    ph: { type: 'string', description: 'Что за фото тут уместно (короткая подсказка по-русски), или пусто, если раскладка без фото' },
+    q: { type: 'string', description: 'Для раскладок с фото: запрос для поиска стокового фото на английском, 2–4 слова (конкретный предмет или сцена). Иначе пусто' },
+    prompt: { type: 'string', description: 'Для раскладок с фото: описание сцены для генерации фото на английском, 1–2 предложения, без текста на картинке. Иначе пусто' }
   }
 };
 
@@ -297,6 +299,22 @@ export async function headVariants({ slide, tone, meaning }) {
       name: 'heads', description: 'Варианты заголовка',
       input_schema: { type: 'object', additionalProperties: false, required: ['variants'], properties: {
         variants: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'object', additionalProperties: false, required: ['a', 'b'], properties: { a: { type: 'string' }, b: { type: 'string' } } } } } }
+    }
+  });
+}
+
+/* ---------- 5. Фото: запросы для стока и описания для генерации ---------- */
+export async function photoPlan({ slides, meaning }) {
+  const list = slides.map((s, i) => `${i + 1}. «${s.a} ${s.b}» ${s.c || ''}`).join('\n');
+  return ask({
+    what: 'photo-plan', maxTokens: 2500,
+    system: 'Ты фоторедактор Instagram-блога. Подбираешь к слайдам карусели фото по смыслу: конкретные сцены и предметы, без абстракций.',
+    content: [{ type: 'text', text: `Смысл поста: ${meaning || '—'}\nСлайды:\n${list}\n\nДля каждого слайда дай запрос для поиска стокового фото (английский, 2–4 слова) и описание сцены для генерации фото (английский, 1–2 предложения, без текста на картинке). Порядок — как у слайдов.` }],
+    tool: {
+      name: 'photos', description: 'Фото к слайдам',
+      input_schema: { type: 'object', additionalProperties: false, required: ['items'], properties: {
+        items: { type: 'array', minItems: slides.length, maxItems: slides.length, items: {
+          type: 'object', additionalProperties: false, required: ['q', 'prompt'], properties: { q: { type: 'string' }, prompt: { type: 'string' } } } } } }
     }
   });
 }

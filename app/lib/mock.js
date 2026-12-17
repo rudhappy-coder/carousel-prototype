@@ -58,10 +58,19 @@ export const ai = {
     const slides = Array.from({ length: count }, (_, i) => {
       const k = i === 0 ? 'cover' : i === count - 1 ? 'cta' : i === 3 ? 'accent' : 'slide';
       const l = k === 'accent' ? 'quote' : k === 'cta' ? 'text' : k === 'cover' ? 'photo' : L[i % L.length];
-      return { k, l, a: k === 'cover' ? 'Нейросеть в бизнесе:' : `Мысль ${i + 1}`, b: k === 'cover' ? 'без магии' : 'с акцентом', c: k === 'accent' ? '' : 'Демо-текст слайда: две-три строки по делу.', ph: l.startsWith('text') || l.startsWith('quote') ? '' : 'Фото по теме' };
+      return { k, l, a: k === 'cover' ? 'Нейросеть в бизнесе:' : `Мысль ${i + 1}`, b: k === 'cover' ? 'без магии' : 'с акцентом', c: k === 'accent' ? '' : 'Демо-текст слайда: две-три строки по делу.', ph: l.startsWith('text') || l.startsWith('quote') ? '' : 'Фото по теме', q: 'office laptop', prompt: 'A person working on a laptop in a bright office' };
     });
     return { series: 'Нейросети для бизнеса', slides, caption: 'Демо-подпись.\n\n#нейросети #бизнес' };
   },
   async redoCarousel({ slides, scope }) { await wait(800); return { slides: slides.map((s, i) => ({ a: 'Новый ' + (i + 1), b: 'вариант', c: scope === 'heads' ? s.c : 'Переписанный демо-текст.' })) }; },
+  async photoPlan({ slides }) { await wait(300); return { items: slides.map(() => ({ q: 'office laptop', prompt: 'A person working on a laptop in a bright office' })) }; },
   async headVariants() { await wait(400); return { variants: [{ a: 'Честно:', b: 'без магии' }, { a: 'Хватит бояться', b: 'нейросетей' }, { a: 'Где ИИ', b: 'реально полезен' }] }; }
+};
+
+export const photos = {
+  async stockSearch(q) {
+    await wait(300);
+    return Array.from({ length: 6 }, (_, i) => ({ url: `/demo-photo.svg?${encodeURIComponent(q)}&${i}`, thumb: `/demo-photo.svg?${i}`, author: 'Demo ' + (i + 1), link: 'https://www.pexels.com', alt: q }));
+  },
+  async generateImage() { await wait(800); return { url: '/demo-photo.svg?ai=' + Date.now() }; }
 };

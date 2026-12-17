@@ -34,7 +34,8 @@ const DRAFT=[
  {k:'cover',l:'photo',a:'Заголовок',b:'обложки',c:'Подзаголовок в одну-две строки.'},
  {k:'slide',l:'text',a:'Мысль слайда',b:'с акцентом',c:'Основной текст слайда: две-три строки вашего контента.'},
  {k:'accent',l:'quote',a:'Ключевая цитата',b:'поста',c:''}];
-let P={src:null,meaning:'',caption:'',author:'',url:'',thumbs:[],via:'',count:0,tplId:'retro',textMode:'rew',tone:'Экспертный',n:7,series:'',cap:''};
+let P={src:null,meaning:'',caption:'',author:'',url:'',thumbs:[],via:'',count:0,tplId:'retro',textMode:'rew',tone:'Экспертный',n:7,series:'',cap:'',media:'stock'};
+let PH={stock:false,ai:false};
 let S=[],cur=0,mk='#F2C27B',scr='ref',refState='start',published=false;
 let PR={st:'empty',nick:'',topic:'',cards:null,adds:[],tips:[]};
 const tplOf=id=>T.find(t=>(t.id||t.th)===id)||T[0];
@@ -225,17 +226,55 @@ function workRender(){
  ${P.textMode==='rew'?`<div class="chips" id="tones">${(PR.st==='done'?['Мой стиль','Экспертный','Простой','Дерзкий']:['Экспертный','Простой','Дерзкий']).map(x=>`<button class="chip${x===P.tone?' on':''}" data-t="${x}">${x}</button>`).join('')}</div>${PR.st!=='done'?'<p class="hint">Тон «Мой стиль» появится после анализа профиля.</p>':''}`:'<p class="hint">Текст переносится дословно — подходит для своих старых постов.</p>'}
  <div class="card rows">
   <div class="row"><span>Слайдов</span><div class="stp"><button aria-label="Меньше" id="cm">−</button><b>${P.n}</b><button aria-label="Больше" id="cp">+</button></div></div>
-  <div class="row"><span>Картинки</span><span style="font-size:14px;color:var(--sec)">Свои — в монтаже</span></div>
- </div>`;
+  <div class="row" style="flex-wrap:wrap;padding:10px 14px"><span style="flex:1 1 100%">Картинки</span><div class="seg" id="md">${MEDIA.map(([k,l])=>`<button data-m="${k}" class="${k===P.media?'on':''}"${k!=='none'&&!mediaOk(k)?' disabled style="opacity:.35"':''}>${l}</button>`).join('')}</div></div>
+ </div>
+ <p class="hint">${({none:'Фото добавите сами в монтаже.',stock:'Бесплатные фото Pexels по смыслу слайдов.',ai:'ИИ нарисует фото к каждому слайду — около $0.01–0.05 за картинку.',both:'Обложка — ИИ, остальные слайды — фото Pexels.'})[P.media]}${!PH.stock||!PH.ai?' '+[!PH.stock?'Для стока нужен PEXELS_API_KEY.':'',!PH.ai?'Для ИИ нужен OPENAI_API_KEY.':''].join(' '):''} Своё фото можно поставить в монтаже.</p>`;
  $('wf').innerHTML=`<button class="btn" id="mk">${IC.spark}${S.length?'Пересобрать карусель':'Собрать карусель'}</button>${S.length?`<button class="btn gr" onclick="go('plan')">Открыть план и монтаж</button>`:''}`;
  $('tpk').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;P.tplId=b.dataset.i;const k=$('tpk').scrollLeft;workRender();$('tpk').scrollLeft=k;persist()};
  $('tm').onclick=e=>{const b=e.target.closest('[data-v]');if(b){P.textMode=b.dataset.v;keep(workRender)}};
  $('tones')&&($('tones').onclick=e=>{const b=e.target.closest('[data-t]');if(b){P.tone=b.dataset.t;keep(workRender)}});
+ $('md').onclick=e=>{const b=e.target.closest('[data-m]');if(!b||b.disabled)return;P.media=b.dataset.m;keep(workRender)};
  $('cm').onclick=()=>{P.n--;keep(workRender)};
  $('cp').onclick=()=>{P.n++;keep(workRender)};
  $('mk').onclick=gen;
 }
 function keep(f){const y=$('wb').scrollTop,k=$('tpk')?.scrollLeft||0;f();$('wb').scrollTop=y;if($('tpk'))$('tpk').scrollLeft=k}
+/* ---------- Фото: сток и генерация ---------- */
+const MEDIA=[['none','Без фото'],['stock','Сток'],['ai','ИИ'],['both','Сток+ИИ']];
+const mediaOk=k=>k==='none'||(k==='stock'?PH.stock:k==='ai'?PH.ai:PH.stock&&PH.ai);
+const PHL=['photo','photoW','photoBg','two'];
+const isPh=s=>PHL.includes(lOf(s));
+const oriOf=s=>['photoBg','two'].includes(lOf(s))?'portrait':(th().v?.shape==='round'?'square':'landscape');
+const bwOf=()=>{const t=th();return t.th==='cus'?t.v.pf!=='color':['retro','beige'].includes(t.th)};
+const srcFor=(s,mode)=>mode==='ai'?'ai':mode==='stock'?'stock':(kOf(s)==='cover'?'ai':'stock');
+async function needPlan(list){
+ const miss=list.filter(s=>!s.q||!s.prompt);if(!miss.length)return;
+ const r=await post('/api/photos/plan',{slides:miss.map(s=>({a:s.a,b:s.b,c:s.c})),meaning:P.meaning});
+ miss.forEach((s,i)=>{const x=r.items[i]||{};s.q=s.q||x.q;s.prompt=s.prompt||x.prompt});
+}
+async function stockPhoto(s,next){
+ const o=oriOf(s);
+ if(!s.alts||s.altsO!==o){const r=await post('/api/photos/stock',{q:s.q||s.ph||(s.a+' '+s.b),o});s.alts=r.photos;s.altsO=o;s.si=-1}
+ if(!s.alts.length)throw new Error('Pexels ничего не нашёл по запросу «'+(s.q||'')+'»');
+ s.si=next||s.si<0?(s.si+1)%s.alts.length:s.si;const p=s.alts[s.si];
+ s.img=p.url;s.src='stock';s.credit=p.author;s.vid=false;
+}
+async function aiPhoto(s){
+ const r=await post('/api/photos/gen',{prompt:s.prompt||s.ph||(s.a+' '+s.b),o:oriOf(s),bw:bwOf()});
+ s.img=r.url;s.src='ai';s.credit='';s.vid=false;
+}
+async function fillPhotos(list,mode,again){
+ list=list.filter(isPh);if(!list.length)return;
+ await needPlan(list);
+ let err=null,i=0;
+ const work=async()=>{while(i<list.length){const s=list[i++];const src=again&&s.src?s.src:srcFor(s,mode);
+  try{if(src==='ai'&&PH.ai)await aiPhoto(s);else if(PH.stock)await stockPhoto(s,again);}catch(e){err=err||e}
+  if(scr==='plan')planRender();else if(scr==='ed')draw();}};
+ await Promise.all([work(),work(),work()]);
+ persist();if(err)toast(err.message);
+}
+const credits=()=>[...new Set(S.filter(s=>s.src==='stock'&&s.img).map(s=>s.credit).filter(Boolean))];
+
 const KMAP={cover:['cover','photo'],text:['slide','text'],photo:['slide','photo'],quote:['accent','quote'],cta:['cta','text']};
 function asIs(){
  const n=P.src.length,cnt=Math.min(P.n,n);
@@ -247,9 +286,12 @@ async function gen(){
  $('gt').innerHTML='Собираю <span style="background:var(--mk);padding:0 4px">карусель</span>';
  const L=P.textMode==='rew'?['Беру смысл и структуру',(P.tone==='Мой стиль'?'Пишу в вашем стиле · @'+PR.nick:'Пишу заново: '+P.tone.toLowerCase()+' тон'),'Раскладываю по шаблону «'+th().n+'»']:['Переношу текст как есть','Раскладываю по шаблону «'+th().n+'»'];
  try{
-  const job=P.textMode==='rew'?post('/api/carousel/build',{src:P.src,meaning:P.meaning,caption:P.caption,tone:P.tone,count:P.n,series:P.series}):Promise.resolve({slides:asIs(),caption:P.caption,series:P.series||PR.topic||''});
+  const media=mediaOk(P.media)?P.media:'none';
+  if(media!=='none')L.push(media==='ai'?'Рисую картинки ИИ':media==='both'?'Подбираю фото и рисую обложку':'Подбираю фото на Pexels');
+  const job=(P.textMode==='rew'?post('/api/carousel/build',{src:P.src,meaning:P.meaning,caption:P.caption,tone:P.tone,count:P.n,series:P.series}):Promise.resolve({slides:asIs(),caption:P.caption,series:P.series||PR.topic||''}))
+   .then(async r=>{r.slides=r.slides.map(s=>({...s,ph:s.ph||''}));if(media!=='none'){const tmp=r.slides;const old=S;S=tmp;try{await fillPhotos(tmp,media)}finally{S=old}}return r});
   const r=await runTask('gsteps','',L,job);
-  S=r.slides.map(s=>({...s,ph:s.ph||''}));P.series=r.series||P.series;P.cap=r.caption||'';
+  S=r.slides;P.series=r.series||P.series;P.cap=r.caption||'';
   cur=0;published=false;hist=[];fut=[];VAR={};draw();ur();go('plan');
  }catch(e){$('gsteps').insertAdjacentHTML('beforeend',`<button class="btn gr" style="background:var(--bg);margin-top:4px" onclick="go('work')">Вернуться к настройкам</button>`)}
 }
@@ -371,11 +413,14 @@ window.regen=async()=>{
 let editI=0;
 window.editTxt=i=>{editI=i;const s=S[i];$('tA').value=s.a;$('tB').value=s.b;$('tC').value=s.c||'';openS('sh-txt')};
 window.saveTxt=()=>{const s=S[editI];if(scr==='ed')save();s.a=$('tA').value;s.b=$('tB').value;s.c=$('tC').value;closeS();if(scr==='plan')planRender();else redraw1();persist()};
+$('phStock').onclick=()=>{closeS();if(!PH.stock){toast('Стоковые фото выключены: нет PEXELS_API_KEY');return}const s=S[cur];if(!isPh(s)){save();s.l='photo'}photoAct(cur,'stock')};
+$('phAi').onclick=()=>{closeS();if(!PH.ai){toast('Генерация выключена: нет OPENAI_API_KEY');return}const s=S[cur];if(!isPh(s)){save();s.l='photo'}photoAct(cur,'ai')};
+$('phDel').onclick=()=>{closeS();const s=S[cur];if(!s.img&&!s.img2){toast('На слайде нет фото');return}save();s.img=null;s.img2=null;s.src=null;s.credit='';redraw1();toast('Фото убрано · можно отменить')};
 $('phin').onchange=async e=>{
- const f=e.target.files[0];e.target.value='';if(!f)return;
+ const f=e.target.files[0];e.target.value='';if(!f)return;closeS();
  const i=cur;toast('Загружаю фото…');
  try{const u=await upPhoto(f);save();const s=S[i];
-  if(lOf(s)==='two'&&s.img&&!s.img2)s.img2=u;else s.img=u;
+  if(lOf(s)==='two'&&s.img&&!s.img2)s.img2=u;else{s.img=u;s.src='own';s.credit=''}
   if(['text','textL','quote','quoteL'].includes(lOf(s))&&kOf(s)!=='accent')s.l='photo';
   if(i===cur)redraw1();else draw();layRender();toast('Фото добавлено')}
  catch(er){toast(er.message)}
@@ -386,16 +431,31 @@ $('mks').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;setMk(b.d
 
 /* ---------- План карусели ---------- */
 function planRender(){
- $('plb').innerHTML=`<div><b style="font-size:20px">План карусели</b><p class="hint" style="font-size:14px;margin-top:2px">${S.length} слайдов. Проверьте текст до сборки дизайна — нажмите на карточку, чтобы поправить. Фото добавите в монтаже.</p></div>`+
+ $('plb').innerHTML=`<div><b style="font-size:20px">План карусели</b><p class="hint" style="font-size:14px;margin-top:2px">${S.length} слайдов. Проверьте текст до сборки дизайна — нажмите на карточку, чтобы поправить. Картинку можно заменить кнопками рядом с ней, своё фото — в монтаже.</p></div>`+
  S.map((s,i)=>{const k=kOf(s),L=lOf(s),med=!['text','textL','quote','quoteL'].includes(L);
   return `<div class="pcard"><span class="pk${k==='accent'||k==='cta'?' a':''}">${i+1} ${KIND[k]}</span>
   <button data-e="${i}" style="text-align:left;display:flex;flex-direction:column;gap:4px"><h4>${esc(s.a+' '+s.b)}</h4>${s.c?`<p>${fmt(s.c)}</p>`:''}</button>
-  ${med?`<div class="pmed">${s.img?`<img src="${esc(s.img)}" alt="">`:esc(s.ph?'Фото: '+s.ph:'Фото')}</div>`:''}</div>`}).join('');
+  ${med?`<div style="display:flex;gap:10px;align-items:flex-end"><div class="pmed">${s.img?`<img src="${esc(s.img)}" alt="" style="filter:none">`:esc(s.ph?'Фото: '+s.ph:'Фото')}</div>
+  <div class="pmb" style="flex-direction:column;align-items:flex-start">${PH.stock?`<button data-st="${i}">↻ Сток</button>`:''}${PH.ai?`<button data-ai="${i}">✦ ИИ</button>`:''}${s.src==='stock'&&s.credit?`<small>Pexels · ${esc(s.credit)}</small>`:s.src==='ai'?'<small>Картинка ИИ</small>':''}</div></div>`:''}</div>`}).join('')+(credits().length?`<p class="hint">Фото предоставлены <a href="https://www.pexels.com" target="_blank" rel="noopener">Pexels</a></p>`:'');
 }
-$('plb').onclick=e=>{const b=e.target.closest('[data-e]');if(b)editTxt(+b.dataset.e)};
+let phBusy=0;
+async function photoAct(i,kind,btn){
+ const s=S[i];if(!s)return;if(btn){btn.disabled=true;btn.textContent='…'}
+ try{await needPlan([s]);save();if(kind==='ai'){toast('Рисую картинку…');await aiPhoto(s)}else await stockPhoto(s,true);persist()}
+ catch(e){toast(e.message)}
+ if(scr==='plan')planRender();else{redraw1();layRender()}
+}
+$('plb').onclick=e=>{
+ const st=e.target.closest('[data-st]');if(st)return photoAct(+st.dataset.st,'stock',st);
+ const a=e.target.closest('[data-ai]');if(a)return photoAct(+a.dataset.ai,'ai',a);
+ const b=e.target.closest('[data-e]');if(b)editTxt(+b.dataset.e);
+};
 window.redoPlan=async m=>{
  closeS();
  const tone=P.textMode==='rew'?P.tone:'Экспертный';
+ if(m==='media'){const mode=mediaOk(P.media)&&P.media!=='none'?P.media:(PH.stock?'stock':PH.ai?'ai':'none');if(mode==='none'){toast('Нет ключей для стока или ИИ — фото добавляются в монтаже');return}
+  if(!S.some(isPh)){toast('В карусели нет слайдов с фото');return}
+  save();toast('Подбираю другие картинки…');await fillPhotos(S,mode,true);planRender();toast('Картинки обновлены · можно отменить в монтаже');return}
  $('plb').insertAdjacentHTML('afterbegin','<div class="card steps" id="rdw"><div class="st run"><i></i>'+(m==='heads'?'Переписываю заголовки':'Переписываю текст')+'</div></div>');
  try{
   const r=await post('/api/carousel/redo',{slides:S.map(s=>({k:kOf(s),a:s.a,b:s.b,c:s.c})),scope:m,tone,meaning:P.meaning});
@@ -422,6 +482,7 @@ function pubRender(){
  <div class="card"><span class="lbl">Файлы</span><div class="fr"><span>${S.length} слайдов · PNG</span><small>1080×1350</small></div><div class="fr"><span>Подпись к посту</span><small>в буфер или caption.txt</small></div></div>
  ${noPh?`<div class="banner">На ${noPh} ${noPh===1?'слайде':'слайдах'} нет фото — они сохранятся текстовыми. Фото добавляются в монтаже кнопкой «Фото».</div>`:''}
  <label class="fld">Подпись к посту<textarea id="cap" rows="6">${esc(P.cap||'')}</textarea></label>
+ ${credits().length?`<p class="hint">Фото: <a href="https://www.pexels.com" target="_blank" rel="noopener">Pexels</a> · ${credits().map(esc).join(', ')}</p>`:''}
  <p class="hint">Публикация в Instagram и отправка в Telegram — в следующей версии. Сейчас: сохраните слайды и опубликуйте из приложения Instagram.</p>`;
  $('cap').oninput=e=>{P.cap=e.target.value;persist()};
  if(ready){
@@ -517,6 +578,7 @@ restoreState();setMk(mk);
 go(S.length?'ed':P.src?(refState==='done'?'ref':'ref'):'ref');
 Promise.all([
  api('/api/fonts').then(f=>FONTS=f).catch(()=>{}),
+ api('/api/photos/status').then(x=>{PH=x;if(!mediaOk(P.media))P.media=PH.stock?'stock':PH.ai?'ai':'none'}).catch(()=>{}),
  loadTemplates(),
  api('/api/profile').then(p=>{if(p&&p.cards){Object.assign(PR,p,{st:'done'})}else if(p){Object.assign(PR,p)}}).catch(()=>{}),
  parsLoad()

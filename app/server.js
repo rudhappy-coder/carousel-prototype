@@ -11,11 +11,13 @@ import * as realAi from './lib/ai.js';
 import * as mock from './lib/mock.js';
 import { FONTS } from './lib/fonts.js';
 import { renderSlides, closeRenderer } from './lib/render.js';
+import * as realPhotos from './lib/photos.js';
 
 const { UserError, normHandle } = realSc;
 const MOCK = process.env.MOCK === '1';
 const sc = MOCK ? mock.sc : realSc;
 const ai = MOCK ? mock.ai : realAi;
+const photos = MOCK ? mock.photos : realPhotos;
 const PORT = +process.env.PORT || 3000;
 const TOKEN = process.env.ACCESS_TOKEN || '';
 const DATA_DIR = process.env.DATA_DIR || path.resolve('data');
@@ -71,7 +73,7 @@ app.use(express.static(path.resolve('public'), { index: 'index.html' }));
 app.use(express.json({ limit: '2mb' }));
 
 /* Картинки Instagram через свой сервер: CDN не отдаёт их в чужой браузер и в рендер */
-const IMG_HOSTS = /(^|\.)(cdninstagram\.com|fbcdn\.net)$/i;
+const IMG_HOSTS = /(^|\.)(cdninstagram\.com|fbcdn\.net|pexels\.com)$/i;
 app.get('/api/img', ah(async (req, res) => {
   let u; try { u = new URL(String(req.query.u)); } catch { return res.sendStatus(400); }
   if (u.protocol !== 'https:' || !IMG_HOSTS.test(u.hostname)) return res.sendStatus(400);
@@ -207,11 +209,27 @@ app.post('/api/carousel/variant', ah(async (req, res) => {
   res.json(await ai.headVariants({ slide, tone, meaning }));
 }));
 
+/* ---------- Фото для слайдов: сток и генерация ---------- */
+const ORI = ['landscape', 'portrait', 'square'];
+app.post('/api/photos/plan', ah(async (req, res) => {
+  const { slides, meaning } = req.body || {};
+  if (!Array.isArray(slides) || !slides.length) throw new UserError('Нет слайдов');
+  res.json(await ai.photoPlan({ slides: slides.slice(0, 20), meaning }));
+}));
+app.post('/api/photos/stock', ah(async (req, res) => {
+  const list = await photos.stockSearch(req.body?.q, ORI.includes(req.body?.o) ? req.body.o : 'landscape');
+  res.json({ photos: list.map(p => ({ ...p, url: MOCK ? p.url : px(p.url), thumb: MOCK ? p.thumb : px(p.thumb) })) });
+}));
+app.post('/api/photos/gen', ah(async (req, res) => {
+  res.json(await photos.generateImage({ prompt: req.body?.prompt, orientation: ORI.includes(req.body?.o) ? req.body.o : 'landscape', bw: !!req.body?.bw, mediaDir: MEDIA_DIR }));
+}));
+app.get('/api/photos/status', (req, res) => res.json({ stock: MOCK || !!process.env.PEXELS_API_KEY, ai: MOCK || !!process.env.OPENAI_API_KEY }));
+
 /* ---------- 5. Экспорт PNG ---------- */
 app.post('/api/export', ah(async (req, res) => {
   const { slides, tpl, series, nick, mk, only, caption } = req.body || {};
   if (!Array.isArray(slides) || !slides.length || !tpl?.th) throw new UserError('Нечего экспортировать');
-  const okImg = u => !u || /^\/(media\/[\w.]+|api\/img\?u=)/.test(u);
+  const okImg = u => !u || /^\/(media\/[\w.]+|api\/img\?u=|demo-photo\.svg)/.test(u);
   if (slides.some(s => !okImg(s.img) || !okImg(s.img2))) throw new UserError('Фото слайдов должны быть загружены в сервис');
   const list = only != null ? [{ ...slides[only], __i: +only }] : slides;
   let pngs;
@@ -294,7 +312,9 @@ app.get('/api/usage', (req, res) => {
     parserRequests: u.filter(x => x.kind === 'parser').length,
     aiCalls: ai.length, inTokens: ai.reduce((a, x) => a + (x.inTok || 0), 0), outTokens: ai.reduce((a, x) => a + (x.outTok || 0), 0),
     carousels: ai.filter(x => x.what === 'build').length,
-    pngs: u.filter(x => x.kind === 'render').reduce((a, x) => a + (x.units || 0), 0)
+    pngs: u.filter(x => x.kind === 'render').reduce((a, x) => a + (x.units || 0), 0),
+    stockRequests: u.filter(x => x.kind === 'stock').length,
+    aiImages: u.filter(x => x.kind === 'image').length
   });
 });
 
@@ -311,7 +331,7 @@ app.use((err, req, res, next) => {
 
 process.on('unhandledRejection', e => console.error('unhandledRejection', e));
 process.on('uncaughtException', e => console.error('uncaughtException', e));
-console.log('Ключи:', 'ScrapeCreators', process.env.SCRAPECREATORS_API_KEY ? 'есть' : 'НЕТ', '· Claude', process.env.ANTHROPIC_API_KEY ? 'есть' : 'НЕТ', '· модель', process.env.CLAUDE_MODEL || 'claude-sonnet-5-5');
+console.log('Ключи:', 'ScrapeCreators', process.env.SCRAPECREATORS_API_KEY ? 'есть' : 'НЕТ', '· Claude', process.env.ANTHROPIC_API_KEY ? 'есть' : 'НЕТ', '· Pexels', process.env.PEXELS_API_KEY ? 'есть' : 'нет', '· OpenAI', process.env.OPENAI_API_KEY ? 'есть' : 'нет', '· модель', process.env.CLAUDE_MODEL || 'claude-sonnet-5-5');
 const server = app.listen(PORT, () => console.log(`Карусели: http://localhost:${PORT}/?k=<ACCESS_TOKEN>${MOCK ? '  (демо-режим MOCK=1)' : ''}`));
 const stop = async () => { flush(); await closeRenderer(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };
 process.on('SIGTERM', stop); process.on('SIGINT', stop);
