@@ -31,5 +31,15 @@ function html(s,i,t,o){
  if(L==='photoBg'||L==='photoW'||t.th==='case')return `<div class="${cls}"${st}>${top}${one(0)}<div class="c">${h}${p}</div>${ft}</div>`;
  return `<div class="${cls}"${st}>${top}<div class="c">${one(0)}${h}${p}</div>${ft}</div>`;
 }
-window.Slides={html,lOf,kOf,esc,fmt};
+/* Подгонка: если текст не помещается в слайд, блок с текстом плавно уменьшается (до 55%).
+   Одинаково работает в редакторе и при экспорте PNG. */
+function fit(sl){
+ const c=sl.querySelector(':scope>.c');if(!c)return 1;
+ c.style.zoom='';let z=1,i=0;
+ const over=()=>sl.scrollHeight>sl.clientHeight+1||c.scrollWidth>c.clientWidth+1;
+ while(over()&&z>0.56&&i<12){z=+(z-0.05).toFixed(2);c.style.zoom=z;i++}
+ sl.dataset.fit=z;return z;
+}
+function fitAll(root){(root||document).querySelectorAll('.sl').forEach(fit)}
+window.Slides={html,lOf,kOf,esc,fmt,fit,fitAll};
 })();

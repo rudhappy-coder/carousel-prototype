@@ -53,7 +53,8 @@ export async function getPost(url) {
     comments: m.edge_media_to_parent_comment?.count ?? m.edge_media_to_comment?.count ?? null,
     images: nodes.filter(n => !n.is_video || n.display_url).map(n => n.display_url).filter(Boolean).slice(0, 20),
     alts: nodes.map(n => n.accessibility_caption || '').slice(0, 20),
-    isVideo: !kids.length && !!m.is_video
+    isVideo: !kids.length && !!m.is_video,
+    duration: m.video_duration || null
   };
 }
 
@@ -99,4 +100,18 @@ export async function getUserPosts(handle) {
       thumb: firstUrl(car[0]) || firstUrl(it)
     };
   }).filter(p => p.code);
+}
+
+/** Расшифровка речи из видео (Reels). До 2 минут — 1 кредит; длиннее — только если TRANSCRIBE_LONG=1 (платно). */
+export async function getTranscript(url) {
+  try {
+    const j = await call('/v2/instagram/media/transcript', {
+      url, cache_max_age: '30d',
+      allow_long_transcription: process.env.TRANSCRIBE_LONG === '1' ? 'true' : 'false'
+    });
+    return (j?.transcripts || []).map(t => t.text || '').filter(Boolean).join('\n').trim();
+  } catch (e) {
+    console.error('Транскрипция не удалась', e?.message);
+    return '';
+  }
 }

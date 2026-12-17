@@ -7,6 +7,7 @@ export const sc = {
     await wait(600);
     return { author: 'demo_author', caption: 'Демо-подпись к посту про нейросети.', images: [], alts: [], likes: 1200, comments: 85 };
   },
+  async getTranscript() { await wait(300); return 'Демо-расшифровка видео: три способа отдать рутину нейросети.'; },
   async getProfile(h) {
     await wait(500);
     return { nick: h, fullName: 'Демо Аккаунт', bio: 'Пишу про нейросети для бизнеса', followers: 12400, pic: null, posts: [{ caption: 'Пост 1', likes: 100, comments: 5 }] };

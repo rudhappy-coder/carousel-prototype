@@ -94,7 +94,7 @@ app.post('/api/media', upload.single('file'), ah(async (req, res) => {
 }));
 
 /* ---------- источник: ссылка или скриншоты → картинки для vision ---------- */
-async function readSource(req, maxImgs) {
+async function readSource(req, maxImgs, opts = {}) {
   const url = String(req.body?.url || '').trim();
   if (url) {
     if (!/instagram\.com\/(p|reel|reels)\/[\w-]+/i.test(url)) throw new UserError('Нужна ссылка вида instagram.com/p/…');
@@ -103,8 +103,10 @@ async function readSource(req, maxImgs) {
     for (const u of post.images.slice(0, maxImgs)) {
       try { const { buf, type } = await realAi.fetchImage(u); images.push(realAi.imgBlock(buf, type)); } catch { /* пропускаем битую картинку */ }
     }
-    if (!images.length && !post.caption) throw new UserError('В посте нет ни картинок, ни подписи');
-    return { via: 'link', url, author: post.author, caption: post.caption, alts: post.alts, images, thumbs: post.images.slice(0, 3).map(px), count: post.images.length };
+    // видео: расшифровываем речь, иначе карусель собирается только из короткой подписи
+    const transcript = post.isVideo && opts.transcribe ? await sc.getTranscript(url) : '';
+    if (!images.length && !post.caption && !transcript) throw new UserError('В посте нет ни картинок, ни подписи, ни речи');
+    return { via: 'link', url, author: post.author, caption: post.caption, alts: post.alts, images, thumbs: post.images.slice(0, 3).map(px), count: post.images.length, isVideo: post.isVideo, transcript, duration: post.duration };
   }
   const files = req.files || [];
   if (!files.length) throw new UserError('Пришлите ссылку на пост или скриншоты');
@@ -144,11 +146,11 @@ app.delete('/api/profile', (req, res) => { db.profile = null; save(); res.json({
 
 /* ---------- 2. Рерайт: забрать текст ---------- */
 app.post('/api/post/parse', upload.array('files', 20), ah(async (req, res) => {
-  const s = await readSource(req, 20);
+  const s = await readSource(req, 20, { transcribe: true });
   const r = await ai.extractPost(s);
   const slides = (r.slides || []).filter(x => (x.a || x.b || x.c));
   if (!slides.length) throw new UserError('Не нашёл текста в посте. Попробуйте скриншоты');
-  res.json({ via: s.via, url: s.url || '', author: s.author || '', caption: s.caption || '', thumbs: s.thumbs, count: s.count, meaning: r.meaning, slides });
+  res.json({ via: s.via, url: s.url || '', author: s.author || '', caption: s.caption || '', thumbs: s.thumbs, count: s.count, meaning: r.meaning, slides, isVideo: !!s.isVideo, transcribed: !!s.transcript, duration: s.duration || null });
 }));
 
 /* ---------- 3. Шаблоны ---------- */

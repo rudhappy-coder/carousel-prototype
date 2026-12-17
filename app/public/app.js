@@ -185,10 +185,10 @@ function refRender(){
 }
 function analyze(d){
  refState='run';$('rf').innerHTML='';
- const L=d.via==='link'?['Скачиваю пост и все слайды','Читаю текст со слайдов','Вытягиваю смысл и структуру']:['Загружаю скриншоты ('+d.files.length+')','Распознаю текст','Вытягиваю смысл и структуру'];
+ const L=d.via==='link'?['Скачиваю пост и все слайды','Читаю текст, у видео — расшифровываю речь','Вытягиваю смысл и структуру']:['Загружаю скриншоты ('+d.files.length+')','Распознаю текст','Вытягиваю смысл и структуру'];
  const pre=`<div class="card ref"><div class="im">${thumbs(d.thumbs)}</div><div><b style="font-size:15px">${d.via==='link'?'Пост по ссылке':'Ваши скриншоты'}</b><br><span style="font-size:13px;color:var(--sec)">Забираю текст…</span></div></div>`;
  runTask('rb',pre,L,form('/api/post/parse',srcForm(d)),()=>analyze(d)).then(r=>{
-  P={...P,src:r.slides,meaning:r.meaning,caption:r.caption,author:r.author,url:r.url,via:r.via,thumbs:r.thumbs?.length?r.thumbs:[],count:r.count,n:Math.min(12,Math.max(3,r.slides.length))};
+  P={...P,src:r.slides,meaning:r.meaning,caption:r.caption,author:r.author,url:r.url,via:r.via,thumbs:r.thumbs?.length?r.thumbs:[],count:r.count,isVideo:r.isVideo,transcribed:r.transcribed,duration:r.duration,n:Math.min(12,Math.max(3,r.slides.length))};
   if(d.via==='shots')P.thumbs=[];
   refState='done';S=[];published=false;persist();if(scr==='ref')result();tabs();
  }).catch(()=>{$('rf').innerHTML=`<button class="btn gr" id="back1">Назад</button>`;$('back1').onclick=()=>{refState='start';refRender()}});
@@ -197,7 +197,7 @@ let showAll=false;
 function result(){
  const list=(showAll?P.src:P.src.slice(0,4)).map((s,i)=>`<div><b>${i+1}</b><span>${esc((s.a+' '+s.b).trim())}${s.c?' — '+esc(s.c):''}</span></div>`).join('');
  $('rb').innerHTML=`
- <div class="card ref"><div class="im">${thumbs(P.thumbs||[])}</div><div style="display:flex;flex-direction:column;gap:3px"><b style="font-size:15px">${P.via==='link'?esc('@'+(P.author||'автор'))+' · пост':'Скриншоты'}</b><span style="font-size:13px;color:var(--sec)">${P.src.length} слайдов · текст считан</span><span style="font-size:12px;color:var(--ok);font-weight:600">● Готово</span></div></div>
+ <div class="card ref"><div class="im">${thumbs(P.thumbs||[])}</div><div style="display:flex;flex-direction:column;gap:3px"><b style="font-size:15px">${P.via==='link'?esc('@'+(P.author||'автор'))+(P.isVideo?' · видео':' · пост'):'Скриншоты'}</b><span style="font-size:13px;color:var(--sec)">${P.src.length} слайдов · ${P.isVideo?(P.transcribed?'речь расшифрована':'речи не нашлось, взята подпись'):'текст считан'}</span><span style="font-size:12px;color:var(--ok);font-weight:600">● Готово</span></div></div>
  <div class="card"><span class="lbl">Смысл поста</span><div class="mean">${esc(P.meaning)}</div></div>
  <div class="card"><span class="lbl">Текст по слайдам</span><div class="txl">${list}</div>${P.src.length>4?`<button class="lnk" id="more">${showAll?'Свернуть':'Показать все '+P.src.length}</button>`:''}</div>
  <button class="lnk" id="again" style="color:var(--sec)">Взять другой пост</button>`;
@@ -381,9 +381,9 @@ function ur(){$('un').disabled=!hist.length;$('rd').disabled=!fut.length}
 function restore(x){const o=JSON.parse(x);S=o.S;cur=Math.min(o.cur,S.length-1);draw();to(cur,true)}
 window.undo=()=>{if(!hist.length)return;fut.push(snap());restore(hist.pop());ur();persist()};
 window.redo=()=>{if(!fut.length)return;hist.push(snap());restore(fut.pop());ur();persist()};
-function draw(){$('car').innerHTML=S.map((s,i)=>`<div class="${i===cur?'cur':''}">${SH(s,i,th())}</div>`).join('');meta()}
-function meta(){$('edc').textContent=`${cur+1} / ${S.length}`;[...$('car').children].forEach((d,i)=>d.classList.toggle('cur',i===cur));layRender();persist()}
-function redraw1(){const d=$('car').children[cur];if(d)d.innerHTML=SH(S[cur],cur,th());persist()}
+function draw(){$('car').innerHTML=S.map((s,i)=>`<div class="${i===cur?'cur':''}">${SH(s,i,th())}</div>`).join('');Slides.fitAll($('car'));meta()}
+function meta(){const z=+($('car').children[cur]?.querySelector('.sl')?.dataset.fit||1);$('edc').textContent=`${cur+1} / ${S.length}`+(z<0.9?' · текст ужат':'');$('edc').title=z<0.9?'Текст не помещался — шрифт уменьшен. Сократите текст, чтобы вернуть размер':'';[...$('car').children].forEach((d,i)=>d.classList.toggle('cur',i===cur));layRender();persist()}
+function redraw1(){const d=$('car').children[cur];if(d){d.innerHTML=SH(S[cur],cur,th());Slides.fitAll(d);meta()}persist()}
 const LTH={text:'<i style="width:70%"></i><i></i><i style="width:80%"></i>',textL:'<i style="width:50%"></i><i style="width:90%"></i><i style="width:60%"></i>',photo:'<i class="p" style="width:80%;align-self:center"></i><i style="width:70%;align-self:center"></i><i style="width:50%;align-self:center"></i>',photoW:'<i class="p"></i><i style="width:70%"></i><i style="width:90%"></i>',photoBg:'<i class="p" style="height:48px;background:#8C8A85"></i>',two:'<span style="display:flex;gap:3px"><i class="p" style="flex:1"></i><i class="p" style="flex:1"></i></span><i style="width:70%;align-self:center"></i>',quote:'<b style="color:var(--acc);font:400 20px/.6 serif;align-self:center">“</b><i style="width:80%;align-self:center"></i><i style="width:60%;align-self:center"></i>',quoteL:'<b style="color:var(--acc);font:400 20px/.6 serif">“</b><i style="width:80%"></i><i style="width:60%"></i>'};
 let lgroup=null;
 function layRender(){
@@ -485,6 +485,7 @@ function pubRender(){
  <label class="fld">Подпись к посту<textarea id="cap" rows="6">${esc(P.cap||'')}</textarea></label>
  ${credits().length?`<p class="hint">Фото: ${esc(PH.provider)} · ${credits().map(esc).join(', ')}</p>`:''}
  <p class="hint">Публикация в Instagram и отправка в Telegram — в следующей версии. Сейчас: сохраните слайды и опубликуйте из приложения Instagram.</p>`;
+ Slides.fitAll($('pb'));
  $('cap').oninput=e=>{P.cap=e.target.value;persist()};
  if(ready){
   $('pf').innerHTML=`<button class="btn" id="shr">Сохранить в Фото · ${ready.length}</button><button class="btn gr" id="rst">Готовить заново</button>`;
@@ -568,6 +569,8 @@ function parsRender(){
 $('prf').onclick=async()=>{const b=$('prf');b.disabled=true;b.style.opacity=.4;toast('Собираю новые посты…');try{Object.assign(PS,await post('/api/tracked/refresh'));parsRender();toast('Лента обновлена')}catch(e){toast(e.message)}b.disabled=false;b.style.opacity=1};
 
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeS()});
+document.fonts?.ready.then(()=>{Slides.fitAll(document);if(scr==='ed')meta()});
+let rzT=0;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>Slides.fitAll(document),200)});
 /* iPhone: при открытии клавиатуры приложение ужимается до видимой области, а не прыгает */
 if(window.visualViewport){
  let raf=0;const fit=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{document.documentElement.style.setProperty('--vvh',Math.round(visualViewport.height)+'px');if(window.scrollY)window.scrollTo(0,0)})};

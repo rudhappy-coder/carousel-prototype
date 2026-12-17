@@ -2,6 +2,7 @@
 :root{--mk:#F2C27B;--acc:#C8440F}
 .sl,.sl *{box-sizing:border-box;min-width:0}
 .sl{font-family:Inter,system-ui,sans-serif}
+.sl h3,.sl p{overflow-wrap:anywhere;hyphens:auto;-webkit-hyphens:auto}
 .sl>.c{margin:10px 0}
 .sl{position:relative;width:100%;aspect-ratio:4/5;border-radius:18px;box-shadow:0 2px 14px rgba(0,0,0,.08);padding:20px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;background:#fff;color:#16151A}
 .sl>small{font-size:10px;opacity:.65}

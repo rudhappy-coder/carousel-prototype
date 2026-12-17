@@ -19,6 +19,7 @@ window.show=async(s,i,t,o)=>{
  await document.fonts.ready;
  await Promise.all([...host.querySelectorAll('img')].map(im=>im.complete?0:new Promise(r=>{im.onload=im.onerror=r})));
  await document.fonts.ready;
+ Slides.fit(sl);
  return true;
 };
 </script>
