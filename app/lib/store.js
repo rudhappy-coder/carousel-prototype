@@ -11,6 +11,7 @@ const EMPTY = {
   templates: [],      // [{ id, n, d, th:'cus', v:{...}, spec:{...}, created }]
   tracked: [],        // [{ nick, added, lastFetch, error }]
   posts: {},          // { [nick]: [ {code,url,caption,likes,comments,plays,takenAt,type,thumb,images[]} ] }
+  telegram: null,     // { chatId, name, bot, connected }
   usage: []           // [{ ts, kind:'parser'|'ai', what, units, inTok, outTok }]
 };
 

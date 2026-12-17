@@ -12,6 +12,7 @@ import * as mock from './lib/mock.js';
 import { FONTS } from './lib/fonts.js';
 import { renderSlides, closeRenderer } from './lib/render.js';
 import * as realPhotos from './lib/photos.js';
+import * as tg from './lib/tg.js';
 
 const { UserError, normHandle } = realSc;
 const MOCK = process.env.MOCK === '1';
@@ -230,8 +231,8 @@ app.post('/api/photos/gen', ah(async (req, res) => {
 app.get('/api/photos/status', (req, res) => res.json({ stock: !!photos.stockProvider(), provider: photos.stockProvider(), ai: MOCK || !!process.env.OPENAI_API_KEY }));
 
 /* ---------- 5. Экспорт PNG ---------- */
-app.post('/api/export', ah(async (req, res) => {
-  const { slides, tpl, series, nick, mk, only, caption } = req.body || {};
+async function renderBody(body) {
+  const { slides, tpl, series, nick, mk, only } = body || {};
   if (!Array.isArray(slides) || !slides.length || !tpl?.th) throw new UserError('Нечего экспортировать');
   const okImg = u => !u || /^\/(media\/[\w.]+|api\/img\?u=|demo-photo\.svg)/.test(u);
   if (slides.some(s => !okImg(s.img) || !okImg(s.img2))) throw new UserError('Фото слайдов должны быть загружены в сервис');
@@ -248,14 +249,38 @@ app.post('/api/export', ah(async (req, res) => {
     throw new UserError('Не удалось нарисовать слайды. Попробуйте ещё раз', 500);
   }
   logUsage({ kind: 'render', what: 'png', units: pngs.length });
+  return pngs.map((buf, i) => ({ name: `slide-${String((list[i].__i ?? i) + 1).padStart(2, '0')}.png`, buf }));
+}
+app.post('/api/export', ah(async (req, res) => {
+  const files = await renderBody(req.body);
+  const pngs = files.map(f => f.buf), list = files;
   if (req.query.format === 'zip') {
     const zip = new JSZip();
-    pngs.forEach((b, i) => zip.file(`slide-${String((list[i].__i ?? i) + 1).padStart(2, '0')}.png`, b));
-    if (caption) zip.file('caption.txt', caption);
+    files.forEach(f => zip.file(f.name, f.buf));
+    if (req.body.caption) zip.file('caption.txt', req.body.caption);
     const buf = await zip.generateAsync({ type: 'nodebuffer' });
     return res.type('application/zip').set('Content-Disposition', 'attachment; filename="carousel.zip"').send(buf);
   }
-  res.json({ files: pngs.map((b, i) => ({ name: `slide-${String((list[i].__i ?? i) + 1).padStart(2, '0')}.png`, data: b.toString('base64') })) });
+  res.json({ files: files.map(f => ({ name: f.name, data: f.buf.toString('base64') })) });
+}));
+
+/* ---------- Telegram ---------- */
+app.get('/api/telegram', ah(async (req, res) => {
+  const ok = MOCK || tg.configured();
+  let botName = db.telegram?.bot || null;
+  if (ok && !botName && !MOCK) botName = (await tg.bot().catch(() => null))?.username || null;
+  res.json({ configured: ok, bot: MOCK ? 'karuseli_demo_bot' : botName, connected: !!db.telegram?.chatId, name: db.telegram?.name || '' });
+}));
+app.post('/api/telegram/connect', ah(async (req, res) => {
+  db.telegram = MOCK ? { chatId: 1, name: 'Демо', bot: 'karuseli_demo_bot', connected: Date.now() } : await tg.connect();
+  save(); res.json({ configured: true, bot: db.telegram.bot, connected: true, name: db.telegram.name });
+}));
+app.delete('/api/telegram', (req, res) => { db.telegram = null; save(); res.json({ ok: true }); });
+app.post('/api/telegram/send', ah(async (req, res) => {
+  if (!db.telegram?.chatId) throw new UserError('Сначала подключите Telegram в профиле');
+  const files = await renderBody({ ...req.body, only: req.body.only ?? null });
+  if (!MOCK) await tg.sendCarousel({ chatId: db.telegram.chatId, pngs: files, asFiles: !!req.body.asFiles, caption: req.body.caption });
+  res.json({ ok: true, sent: files.length });
 }));
 
 /* ---------- 6. Парсер: отслеживание аккаунтов ---------- */
@@ -335,7 +360,7 @@ app.use((err, req, res, next) => {
 
 process.on('unhandledRejection', e => console.error('unhandledRejection', e));
 process.on('uncaughtException', e => console.error('uncaughtException', e));
-console.log('Ключи:', 'ScrapeCreators', process.env.SCRAPECREATORS_API_KEY ? 'есть' : 'НЕТ', '· Claude', process.env.ANTHROPIC_API_KEY ? 'есть' : 'НЕТ', '· Сток', realPhotos.stockProvider() || 'нет', '· OpenAI', process.env.OPENAI_API_KEY ? 'есть' : 'нет', '· модель', process.env.CLAUDE_MODEL || 'claude-sonnet-5-5');
+console.log('Ключи:', 'ScrapeCreators', process.env.SCRAPECREATORS_API_KEY ? 'есть' : 'НЕТ', '· Claude', process.env.ANTHROPIC_API_KEY ? 'есть' : 'НЕТ', '· Сток', realPhotos.stockProvider() || 'нет', '· OpenAI', process.env.OPENAI_API_KEY ? 'есть' : 'нет', '· Telegram', tg.configured() ? 'есть' : 'нет', '· модель', process.env.CLAUDE_MODEL || 'claude-sonnet-5-5');
 const server = app.listen(PORT, () => console.log(`Карусели: http://localhost:${PORT}/?k=<ACCESS_TOKEN>${MOCK ? '  (демо-режим MOCK=1)' : ''}`));
 const stop = async () => { flush(); await closeRenderer(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };
 process.on('SIGTERM', stop); process.on('SIGINT', stop);
