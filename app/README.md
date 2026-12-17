@@ -49,6 +49,25 @@ cd carousel-prototype && git pull && cd app && docker compose up -d --build
 
 Данные лежат в `app/data/`, их стоит бэкапить. Логи: `docker compose logs -f app`.
 
+## Запуск на Mac (без Docker)
+
+Mac работает как сервер, пока он включён и не спит.
+
+```bash
+git clone -b mvp https://github.com/rudhappy-coder/carousel-prototype.git
+cd carousel-prototype/app
+npm install
+npx playwright install chromium
+cp .env.example .env && open -e .env    # вписать ключи и ACCESS_TOKEN
+caffeinate -s npm run local               # caffeinate не даёт Mac уснуть
+```
+
+Как открыть сервис:
+
+- **на этом Mac:** `http://localhost:3000/?k=ACCESS_TOKEN`;
+- **с телефона в той же Wi-Fi:** `http://IP-адрес-Mac:3000/?k=ACCESS_TOKEN`;
+- **отовсюду, по HTTPS:** в соседнем окне Терминала выполнить `brew install cloudflared && cloudflared tunnel --url http://localhost:3000` и открыть выданный адрес `https://….trycloudflare.com/?k=ACCESS_TOKEN`. HTTPS нужен, чтобы на iPhone слайды сохранялись сразу в «Фото». Адрес туннеля меняется при каждом перезапуске.
+
 ## Локально и в демо-режиме
 
 ```bash
