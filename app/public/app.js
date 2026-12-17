@@ -10,9 +10,17 @@ const IC={
  x:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'};
 
 /* ---------- API ---------- */
+/* Короткие сбои туннеля (502–504, обрыв связи) повторяем автоматически, до двух раз.
+   Платную генерацию картинки не повторяем, чтобы не заплатить дважды. */
+const NORETRY=/\/api\/photos\/gen$/;
 async function api(path,opt={}){
  let r;
- try{r=await fetch(path,opt)}catch{throw new Error('Нет связи с сервером. Проверьте интернет')}
+ for(let a=0;;a++){
+  const canRetry=a<2&&!NORETRY.test(path);
+  try{r=await fetch(path,opt)}catch{if(canRetry){await new Promise(x=>setTimeout(x,1200*(a+1)));continue}throw new Error('Нет связи с сервером. Проверьте интернет')}
+  if(canRetry&&r.status>=502&&r.status<=504&&!(r.headers.get('content-type')||'').includes('json')){await new Promise(x=>setTimeout(x,1200*(a+1)));continue}
+  break;
+ }
  if(r.status===401){location.reload();throw new Error('Нужно войти заново')}
  const j=await r.json().catch(()=>null);
  if(!r.ok)throw new Error(j?.error||(r.status>=502&&r.status<=504?'Сервис на Mac не ответил ('+r.status+'). Проверьте, что Mac не спит, и попробуйте ещё раз':'Ошибка сервера ('+r.status+')'));
