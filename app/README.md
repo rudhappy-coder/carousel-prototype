@@ -68,6 +68,16 @@ caffeinate -s npm run local               # caffeinate не даёт Mac усн�
 - **с телефона в той же Wi-Fi:** `http://IP-адрес-Mac:3000/?k=ACCESS_TOKEN`;
 - **отовсюду, по HTTPS:** в соседнем окне Терминала выполнить `brew install cloudflared && cloudflared tunnel --url http://localhost:3000` и открыть выданный адрес `https://….trycloudflare.com/?k=ACCESS_TOKEN`. HTTPS нужен, чтобы на iPhone слайды сохранялись сразу в «Фото». Адрес туннеля меняется при каждом перезапуске.
 
+### Автозапуск на Mac
+
+```bash
+app/mac/autostart-on.sh    # сервис и туннель стартуют сами при входе в macOS и перезапускаются при сбое
+app/mac/url.sh             # текущий HTTPS-адрес туннеля
+app/mac/autostart-off.sh   # выключить автозапуск
+```
+
+Логи лежат в `~/Library/Logs/karuseli.log` и `~/Library/Logs/karuseli-tunnel.log`. Чтобы сервис работал без входа в систему после перезагрузки, включите автоматический вход: Системные настройки → Пользователи и группы. Чтобы Mac не засыпал, держите его на зарядке: `caffeinate` не даёт ему уснуть, пока работает сервис.
+
 ## Локально и в демо-режиме
 
 ```bash
