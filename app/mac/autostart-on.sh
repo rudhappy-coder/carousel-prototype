@@ -31,9 +31,23 @@ write_agent() { # label, log, program args...
  <key>StandardErrorPath</key><string>$log</string>
 </dict></plist>
 PL
+  # старая копия выгружается не мгновенно: ждём до 10 секунд, потом запускаем заново
   launchctl bootout "gui/$UIDN/$label" 2>/dev/null || true
-  launchctl bootstrap "gui/$UIDN" "$LA/$label.plist"
+  for i in $(seq 1 20); do launchctl print "gui/$UIDN/$label" >/dev/null 2>&1 || break; sleep 0.5; done
+  for i in 1 2 3 4 5; do
+    launchctl bootstrap "gui/$UIDN" "$LA/$label.plist" 2>/dev/null && return 0
+    sleep 2
+  done
+  # если сервис всё же остался загружен — просто перезапускаем его
+  launchctl kickstart -k "gui/$UIDN/$label" && return 0
+  echo "Не удалось запустить $label. Перезагрузите Mac и выполните скрипт ещё раз."; exit 1
 }
+
+# если на порту 3000 осталась другая копия (например, пробный запуск из Терминала) — останавливаем её
+launchctl bootout "gui/$UIDN/kz.karuseli.app" 2>/dev/null || true
+sleep 1
+LEFT="$(lsof -ti tcp:3000 -sTCP:LISTEN 2>/dev/null || true)"
+if [ -n "$LEFT" ]; then echo "Порт 3000 занят другой копией сервиса — останавливаю её."; kill $LEFT 2>/dev/null || true; sleep 1; fi
 
 # caffeinate -s не даёт Mac уснуть, пока он подключён к зарядке и сервис работает
 write_agent kz.karuseli.app "$LOGS/karuseli.log" /usr/bin/caffeinate -s "$NODE" --env-file=.env server.js

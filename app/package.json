@@ -31,7 +31,7 @@
     "@fontsource/unbounded": "^5.3.1",
     "express": "^4.22.3",
     "jszip": "^3.10.2",
-    "multer": "^1.4.4",
+    "multer": "^2.5.0",
     "playwright-core": "1.66.0"
   }
 }
